@@ -545,8 +545,9 @@
     const free=new Array(n).fill(0), waits=[], starts=[]
     let stationFree=0,last=0,completed=0,maxQueue=0,started=0
     for(const [i,at] of arrivals.entries()){
-      let j=0
-      for(let k=1;k<n;k++)if(free[k]<free[j])j=k
+      // Ordered arrivals and identical service durations keep completion
+      // times ordered, including a common stop. Reuse the oldest slot.
+      const j=i%n
       let begin=Math.max(at,stationFree,free[j])
       if(stop&&begin<1800+stop&&begin+c>1800+1e-7)begin=1800+stop
       starts.push(begin)

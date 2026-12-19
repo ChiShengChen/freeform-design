@@ -1,7 +1,7 @@
 /* Conversation policy. Model output may propose edits or a tool name, never an executable action.
  * All queue inputs come from the visible text, explicit controls and the current case.
  */
-(function(root,E,AI,M){
+(function(root,E,AI,M,R){
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const prompt=(key,text,why)=>({key,text,why})
@@ -65,13 +65,18 @@
     }else if((all||split&&/^都(?:是|有)?[?。!]*$/.test(text))&&(window||split||prior?.window)){
       b.first=q??null;b.all=true
     }else if(window||signal.test(text)&&!limit&&!prior){b.first=null;b.all=false}
-    else if(prior?.even)b.even=true
+    else if(prior?.even){b.even=true;if(prior.original)b.original={...prior.original}}
     if(b.all)b.first=q??null
     if(/(?:想看|比較|試|用|多|加|改成)(?:再)?(?:1|2)台|加車/.test(text)&&!keepFleet.test(text))b.mode='extra'
     if(keepFleet.test(text))b.mode='improve'
     return b
   }
   function validBurst(b){
+    if(b?.original!==undefined){
+      const old=b.original
+      if(!b.even||!old||!Number.isInteger(old.first)||old.first<0||old.first>5000||typeof old.all!=='boolean'||
+        !Number.isInteger(old.window)||old.window<60||old.window>3540||old.window%60!==0)return false
+    }
     return !!b&&[b.first,b.limit].every(n=>n===null||Number.isFinite(n)&&n>=0)&&
       Number.isInteger(b.window)&&b.window>=60&&b.window<=3540&&b.window%60===0&&
       (b.first===null||Number.isInteger(b.first))&&['extra','improve'].includes(b.mode)&&
@@ -81,7 +86,7 @@
     const s=current(t),a=E.calculate(s),d=E.design(s)
     const move=d?.moves.find(m=>m.id==='part')||d?.moves.find(m=>m.id==='cycle')
     let improve=move&&E.tryDesign(t,move.id)?.trial
-    if(!M.allowed(s,improve,t.guard)||move?.id==='cycle'&&(t.guard?.load||t.guard?.wait))improve=null
+    if(t.guard?.buffer||!M.allowed(s,improve,t.guard)||move?.id==='cycle'&&(t.guard?.load||t.guard?.wait))improve=null
     const extra=a.n<1000&&(t.guard?.fleet==null||a.n<t.guard.fleet)?E.patch(s,{n:a.n+1},'試算採用'):null
     if(extra)extra.src.n='情境假設'
     return {improve,extra,move}
@@ -93,9 +98,8 @@
     const mode=improve&&(!extra||b.mode==='improve')?'improve':'extra'
     const other=mode==='improve'?improve:extra
     const row=(state,title)=>{
-      const c=E.calculate(state)
-      const r=E.queue(state,{window:b.window,first:b.even?null:b.first})
-      return {...r,cycle:c.c,n:c.n,title,state,passes:b.limit==null?null:r.wait95<=b.limit+1e-7}
+      const metric=M.evaluate(t,state),r=metric.queue
+      return {...r,cycle:metric.cycle,effective:metric.effective,n:metric.n,title,state,passes:b.limit==null?null:r.wait95<=b.limit+1e-7}
     }
     const left=row(s,'目前條件')
     const right=other?row(other,mode==='improve'?(move.id==='part'?move.title:'節拍目標'):E.fmt(a.n+1)+' 台') : null
@@ -138,6 +142,7 @@
     }else if(r){
       t.detail=label+'，能完成 '+count(r)+'，P95 等待'+(r.wait95>60?'仍有 ':' ')+mins(r.wait95)+'。'
     }else t.detail='P95 等待 '+mins(l.wait95)+'。'
+    if(t.guard?.buffer)t.detail='每'+E.unit(s)+'另加 '+E.fmt(t.guard.buffer)+' 秒，以 '+E.fmt(l.effective)+' 秒試算。'+t.detail
     if(!b.skipped&&b.limit==null&&Math.max(l.wait95,r?.wait95||0)>0){
       return ask('limit','現場希望 95% 的訂單在幾分鐘內開始服務？','總量達標仍可能久候。這個上限用來判斷排隊能否接受，不會加進每趟工時。')
     }
@@ -151,7 +156,7 @@
   }
   function tweak(t,patch){
     const b={...t.burst,...patch}
-    if(Object.hasOwn(patch,'first')){b.all=patch.first===current(t).v.q;b.even=false}
+    if(Object.hasOwn(patch,'first')){b.all=patch.first===current(t).v.q;b.even=false;delete b.original}
     return summarize({...t,burst:b})
   }
   function select(t){
@@ -186,7 +191,7 @@
     const winner=rows.find(x=>!x.issue)
     t.ranking={rows,by}
     t.lead=winner?'以'+titles[by]+'排序，「'+winner.name+'」排在第一。':'目前沒有條件完整且達標的方案。'
-    t.detail='統一以每小時 '+E.fmt(s.v.q)+' '+E.unit(s)+'、預留 '+E.fmt(s.v.reserve??0)+'% 比較。'
+    t.detail='統一以每小時 '+E.fmt(s.v.q)+' '+E.unit(s)+'、預留 '+E.fmt(s.v.reserve??0)+'% 比較。'+(t.guard?.buffer?'每'+E.unit(s)+'另計 '+E.fmt(t.guard.buffer)+' 秒緩衝。':'')
     return t
   }
   // A timed arrival clause must never turn into a 600-second trip.
@@ -241,6 +246,8 @@
   // bypass the model, and image-bearing messages always go through the gateway.
   function route(prev,msg,{ai=false,image=false,variants=[]}={}){
     if(image)return null
+    const review=R.answer(prev,msg)
+    if(review)return review
     const text=normalize(msg)
     if(delivery.test(text)&&(prev?.burst||signal.test(text))){
       const t=hold(prev,msg)
@@ -339,15 +346,20 @@
   }
   // Apply decisions once, after either local parsing or model validation.
   // Then recompute any derived comparison with the new constraints in force.
+  function local(prev,msg,options={}){
+    if(options.image)return null
+    return R.answer(prev,msg)||M.command(prev,msg)||route(prev,msg,options)
+  }
   function finalize(project,turn,input=''){
     const t=M.prepare(project,turn,input)
     if(t.ranking)return ranking(t,project.variants,t.ranking.by)
-    if(t.burst&&!delivery.test(normalize(t.msg)))return tweak(t,{})
-    return t
+    const outcome=t.burst&&!delivery.test(normalize(t.msg))?tweak(t,{}):t
+    return R.refresh(outcome,project.turns[project.cursor])
   }
-  const api={finalize,route,afterAI,readResponse,metrics,validBurst,tweak,select,ranking,titles}
+  const api={local,finalize,route,afterAI,readResponse,metrics,validBurst,tweak,select,ranking,titles}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformFlow=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
   typeof module==='object'&&module.exports?require('./assist.js'):globalThis.FreeformAI,
-  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor)
+  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
+  typeof module==='object'&&module.exports?require('./review.js'):globalThis.FreeformReview)

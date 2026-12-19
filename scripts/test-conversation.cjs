@@ -1,4 +1,4 @@
-// Two real text calls on a trusted loopback server, followed by three local turns.
+// Two real text calls on a trusted loopback server, followed by six local turns.
 // No user history or API key is needed. No latency thresholds for a remote service.
 const assert=require('node:assert/strict')
 const {once}=require('node:events')
@@ -16,7 +16,7 @@ async function main(){
   const origin='http://127.0.0.1:'+app.address().port
   const ask=async(text,expectLocal)=>{
     const prev=project.turns.at(-1),start=performance.now(),stages=[]
-    let t=M.command(prev,text)||F.route(prev,text,{ai:true})
+    let t=F.local(prev,text,{ai:true})
     assert.equal(!!t,expectLocal,'routing')
     if(!t){
       const response=await fetch(origin+'/api/assist',{
@@ -51,10 +51,22 @@ async function main(){
     assert.equal(F.metrics(c).right.passes,false,'deadline')
     assert.deepEqual(c.guard,{fleet:1},'fleet_limit')
     assert.deepEqual(M.propose(c).rows.map(r=>r.id),['load-even'],'combined_proposal')
-    E.push(project,E.respond(c,'保留原案'))
+    assert.equal(c.ask?.key,'canLevel')
+    const d=await ask('可以分批叫料',true)
+    assert.equal(d.ask?.key,'buffer')
+    const preview=await ask('如果每趟多花 3 秒呢？',true)
+    assert.equal(preview.stress,3)
+    assert.equal(preview.guard.buffer,undefined)
+    const robust=await ask('每趟預留 3 秒',true)
+    assert.equal(robust.guard.buffer,3)
+    const row=M.propose(robust).rows[0]
+    assert.equal(row.state.v.load,25.4)
+    assert.equal(row.queue.completed,26)
+    assert.equal(row.queue.wait95,0)
+    E.push(project,F.finalize(project,E.respond(robust,'保留原案')))
     assert.equal((await ask('如果 26 趟呢？',true)).trial.v.q,26,'fast_trial')
     assert.equal((await ask('再少兩趟',true)).trial.v.q,24,'fast_delta')
-    console.log('PASS · 2 CLI calls · 3 local answers · original draft intact')
+    console.log('PASS · 2 CLI calls · 6 local answers · original draft intact')
   }finally{app.close()}
 }
 main().catch(e=>{

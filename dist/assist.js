@@ -36,14 +36,16 @@
     // Only the effective numerical/boolean guardrails cross the model boundary.
     // Decisions, private notes, their reasons, dates and case names stay local.
     const memory={}
-    for(const k of ['load','wait','cycle','level'])if(c.memory?.[k]===true)memory[k]=true
+    for(const k of ['load','wait','cycle','level','flex'])if(c.memory?.[k]===true)memory[k]=true
     if(c.memory?.fleet===0||E.valid('n',c.memory?.fleet))memory.fleet=c.memory.fleet
+    if(memory.level)delete memory.flex
+    if(E.valid('wait',c.memory?.buffer))memory.buffer=c.memory.buffer
     if(E.valid('load',c.memory?.minLoad))memory.minLoad=c.memory.minLoad
     return {
       ...(Object.keys(memory).length?{memory}:{}),
       draft:snapshot(c.draft || c), trial:c.trial?snapshot(c.trial):null,
       goal:has(goals,c.goal)?c.goal:'capacity',
-      pending:has([...keys,'kind','first','limit'],c.pending)?c.pending:'',
+      pending:has([...keys,'kind','first','limit','canLevel','buffer'],c.pending)?c.pending:'',
       ...(Number.isInteger(c.burst?.window)&&c.burst.window>=60&&c.burst.window<3600?{
         burst:{window:c.burst.window,
           first:Number.isInteger(c.burst.first)&&c.burst.first>=0&&c.burst.first<=5000?c.burst.first:null,

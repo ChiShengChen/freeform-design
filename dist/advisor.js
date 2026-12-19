@@ -4,19 +4,23 @@
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const labels={fleet:'不增購設備',load:'不縮短裝卸',wait:'不縮短等待',level:'不調整到單分布',
-    cycle:'不縮短整趟工時',minLoad:'裝卸下限',note:'現場備註'}
-  const label=e=>e.key==='fleet'&&e.value!=null?'最多 '+e.value+' 台':
+    cycle:'不縮短整趟工時',minLoad:'裝卸下限',note:'現場備註',flex:'可均勻分批叫料',buffer:'每次工時緩衝'}
+  const label=e=>e.key==='buffer'&&e.value!=null?(e.value?'工時緩衝 ＋'+E.fmt(e.value)+' 秒':'採用原工時，不加緩衝'):
+    e.key==='fleet'&&e.value!=null?'最多 '+e.value+' 台':
     e.key==='minLoad'&&e.value!=null?'裝卸至少 '+E.fmt(e.value)+' 秒':labels[e.key]
   const event=(key,value=null,reason='',off=false)=>({key,value,reason:reason.trim().slice(0,240),off})
   function validEvent(e){
     if(!e||!Object.hasOwn(labels,e.key)||typeof e.off!=='boolean'||typeof e.reason!=='string'||e.reason.length>240||
       Object.keys(e).some(k=>!['key','value','off','reason'].includes(k)))return false
     if(e.off)return e.value===null
+    if(e.key==='buffer')return E.valid('wait',e.value)
     if(e.key==='minLoad')return E.valid('load',e.value)
     if(e.key==='fleet')return e.value===null||E.valid('n',e.value)
     return e.value===null&&(e.key!=='note'||!!e.reason.trim())
   }
   function validTurn(t){
+    if(Object.hasOwn(t,'stress')&&!E.valid('wait',t.stress))return false
+    if(Object.hasOwn(t,'reviewSkip')&&typeof t.reviewSkip!=='boolean')return false
     return (!Object.hasOwn(t,'decisions')||Array.isArray(t.decisions)&&t.decisions.length<=7&&t.decisions.every(validEvent))&&
       ['applied','requested'].every(k=>!Object.hasOwn(t,k)||typeof t[k]==='boolean')
   }
@@ -26,6 +30,11 @@
       if(!validEvent(e))return
       if(e.off){delete active[e.key];delete rules[e.key]}
       else{
+        // A rejection supersedes permission to reschedule, and vice versa.
+        if(e.key==='flex'||e.key==='level'){
+          const other=e.key==='flex'?'level':'flex'
+          delete active[other];delete rules[other]
+        }
         active[e.key]={...e,index:i}
         if(e.key!=='note')rules[e.key]=e.value??(e.key==='fleet'?0:true)
       }
@@ -121,7 +130,8 @@
     return !violations(to,r,from).length
   }
   function rank(s,variants,by,rules){
-    return E.rankVariants(s,variants,by).map(row=>({...row,issue:row.issue||
+    const timed=rules?.buffer?variants.map(v=>({...v,state:buffered(v.state,rules.buffer)})):variants
+    return E.rankVariants(s,timed,by).map(row=>({...row,issue:row.issue||
       violations(variants[row.index].state,rules,s)[0]||''})).sort((x,y)=>Number(!!x.issue)-Number(!!y.issue))
   }
   // For an explicit total, preserve every other included component and its
@@ -134,8 +144,34 @@
     return next
   }
   const floor=x=>Math.floor(x*10+1e-8)/10
+  // Apply a fixed extra time to each trip only in the evaluation. The
+  // nominal measurements, component provenance and hourly reserve stay intact.
+  function buffered(s,seconds=0){
+    const c=E.calculate(s).c
+    return !c||!seconds?s:{...s,v:{...s.v,c:c+seconds}}
+  }
+  function evaluate(t,state,even=false,seconds=t?.guard?.buffer??0){
+    if(!E.valid('wait',seconds))return null
+    const b=t?.burst
+    const slow=buffered(state,seconds),c=E.calculate(slow)
+    if(!c.q||!c.c)return null
+    if(b&&!b.even&&b.first==null)return null
+    const opts=b?{first:b.even?null:b.first,window:b.window}:t?.peak
+    let queue=null
+    if(opts){
+      try{queue=E.queue(slow,even?{...opts,first:null,arrivals:null}:opts)}catch{return null}
+    }
+    const pass=c.max>=c.q&&(!queue||!queue.pending&&(b?.limit==null||queue.wait95<=b.limit+1e-7))
+    return {pass,queue,n:c.n,cycle:E.calculate(state).c,effective:c.c,seconds,max:c.max,slack:Math.max(0,c.delta)}
+  }
   function propose(t,r=t?.guard||{}){
     const s=current(t),a=E.calculate(s),d=E.design(s),b=t?.burst,peak=t?.peak
+    const buffer=r.buffer||0
+    const timed=E.calculate(buffered(s,buffer))
+    if(d&&buffer){
+      d.fits=timed.max>=a.q
+      d.target=floor(a.limit-buffer)
+    }
     const rows=[],issues=violations(s,r,t?.s)
     const result={rows,issues,show:!!t?.requested,why:'',failed:[],baseline:null}
     if(!d||t?.goal==='finance'||t?.ranking)return result
@@ -143,19 +179,11 @@
     if(issues.length){result.show=true;result.why='這組條件和案件限制衝突。請調整試算，或到案件記憶解除限制。';return result}
     if(b&&(!b.even&&b.first==null||a.q>5000||b.first>a.q)){result.why='還需要尖峰到單筆數，才能核對排隊時間。';return result}
     const opts=b?{first:b.even?null:b.first,window:b.window}:peak||null
-    const test=(state,even=false)=>{
-      const c=E.calculate(state)
-      let queue=null
-      if(opts){
-        try{queue=E.queue(state,even?{...opts,first:null,arrivals:null}:opts)}catch{return null}
-      }
-      const pass=c.max>=a.q&&(!queue||!queue.pending&&(b?.limit==null||queue.wait95<=b.limit+1e-7))
-      return {pass,queue,n:c.n,cycle:c.c,max:c.max,slack:Math.max(0,c.delta)}
-    }
+    const test=(state,even=false)=>evaluate(t,state,even,buffer)
     const baseline=test(s)
     if(!baseline){result.why='到單資料與這組工時不符，請重新設定尖峰。';return result}
     result.baseline=baseline
-    result.show||=!baseline.pass
+    result.show||=!baseline.pass||t?.stress!=null
     if(!result.show)return result
     const add=(id,title,detail,change,keys,even=false)=>{
       if(!Object.entries(change).every(([k,x])=>E.valid(k,x)))return
@@ -171,8 +199,8 @@
     const canLevel=b&&!b.even&&!r.level&&b.first!==null&&Math.abs(b.first*3600-a.q*b.window)>1e-6
     if(baseline.pass){
       result.why='目前條件已達標，可以維持原案。'
-      if(a.min&&a.min<a.n)add('less','改用 '+a.min+' 台','保留原有工時，需核對備援需求。',{n:a.min},[])
-      const need=baseline.queue?.last??Math.ceil(a.q/a.n)*a.c
+      if(timed.min&&timed.min<a.n)add('less','改用 '+timed.min+' 台','保留原有工時，需核對備援需求。',{n:timed.min},[])
+      const need=baseline.queue?.last??Math.ceil(a.q/a.n)*timed.c
       const reserve=Math.min(99,floor(100*(1-need/3600)))
       if(reserve>(s.v.reserve||0))add('reserve','最多預留 '+E.fmt(reserve)+'% 工時','保留台數和需求，測試工時餘裕的上限。',{reserve},[])
       return result
@@ -219,8 +247,8 @@
       if(lo>0&&lo/10<d.target&&lo/10<a.c)improve(lo/10,false)
     }
     const maxUnits=Math.min(r.fleet??1000,a.q)
-    if(a.min&&maxUnits>a.n){
-      let lo=Math.max(a.n+1,a.min),hi=maxUnits
+    if(timed.min&&maxUnits>a.n){
+      let lo=Math.max(a.n+1,timed.min),hi=maxUnits
       // Identical servers, same service time and fixed arrival order.
       if(opts&&!opts.stop&&!opts.station)while(lo<hi){
         const mid=Math.floor((lo+hi)/2)
@@ -237,7 +265,11 @@
     if(!row)return null
     const next=E.makeTurn(t.s,'試算「'+row.title+'」',{trial:row.state,goal:'design',
       note:'只放入試算。'+row.detail+(row.even?'假設整小時均勻到單。':'')})
-    if(t.burst){next.burst={...t.burst,...(row.even?{even:true,first:null,all:false}:{})};next.tool='burst'}
+    if(t.burst){
+      const b=t.burst
+      next.burst=row.even?{...b,even:true,first:null,all:false,original:{first:b.first,all:!!b.all,window:b.window}}:{...b}
+      next.tool='burst'
+    }
     if(t.peak){next.peak=E.clone(t.peak);next.tool='peak'}
     return next
   }
@@ -275,6 +307,16 @@
       if(prev.peak){t.peak=E.clone(prev.peak);t.tool='peak'}
     }
     const s=current(t),d=E.design(s)
+    if(r.level&&t.burst?.even&&t.burst.original){
+      const {original,...b}=t.burst
+      t.burst={...b,even:false,window:original.window,first:original.all?s.v.q??null:original.first,all:original.all}
+      t.note+=' 已恢復分批前的到單分布。'
+    }
+    if(d&&r.buffer){
+      d.fits=E.calculate(buffered(s,r.buffer)).max>=s.v.q
+      d.target=floor(E.calculate(s).limit-r.buffer)
+      d.gap=Math.max(0,Math.ceil((E.calculate(s).c-d.target)*10-1e-8)/10)
+    }
     if(!t.burst&&d&&!d.fits&&Object.keys(r).length&&!t.ranking&&t.goal!=='finance'&&!t.aiText&&
        (t.goal==='design'||t.detail.includes('按整'))){
       t.lead='每小時需要 '+E.fmt(s.v.q)+' '+E.unit(s)+'，目前上限 '+E.fmt(E.calculate(s).max)+' '+E.unit(s)+'。'
@@ -287,13 +329,20 @@
         t.ask={key:'wait',text:'每'+E.unit(s)+'有幾秒在等待？',why:'若只調整停站，至少還要省 '+E.fmt(gap)+' 秒。'}
       }
     }
+    if(!t.burst&&d&&r.buffer&&!t.ranking&&!t.aiText&&t.goal!=='finance'&&!t.peak&&
+      (t.goal==='design'||t.trial!==prev?.trial||t.s!==prev?.s||t.applied||t.detail.includes('按整'))){
+      const x=E.calculate(buffered(s,r.buffer)),u=E.unit(s)
+      t.lead='每'+u+'多留 '+E.fmt(r.buffer)+' 秒，'+(d.fits?'仍可完成 '+x.q+' '+u+'。':'每小時最多完成 '+x.max+'／'+x.q+' '+u+'。')
+      t.detail='原工時 '+E.fmt(E.calculate(s).c)+' 秒，按 '+E.fmt(x.c)+' 秒試算。'+
+        (!d.fits&&d.target>=.1&&!r.cycle?'若維持 '+x.n+' 台，原工時需降到 '+E.fmt(d.target)+' 秒以內。':'')
+    }
     if(t.decisions?.length&&!t.note.includes('已記')&&!t.note.includes('已解除')&&!t.note.includes('已移除')){
       t.note=[t.note,t.decisions.filter(e=>e.key!=='note').map(e=>(e.off?'已解除':'已記住')+'「'+label(e)+'」').join('、')].filter(Boolean).join(' ')
     }
     if(!t.burst&&r.fleet===0&&!s.v.n)t.ask={key:'n',text:'現場目前有幾台設備？',why:'先確認現有台數，才能判斷不增購時的產能。'}
     return t
   }
-  const api={labels,label,event,scope,validEvent,validTurn,extract,recall,planTurn,command,prepare,violations,allowed,rank,propose,pick}
+  const api={labels,label,event,scope,buffered,evaluate,validEvent,validTurn,extract,recall,planTurn,command,prepare,violations,allowed,rank,propose,pick}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformAdvisor=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform)
