@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8faf9">
+<meta name="description" content="用對話試算搬運工時、比較假設、調整平面路線。">
+<title>Freeform · 自由設計</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2300775c'/%3E%3Cpath d='M7 10 17 5 26 9 16 14Zm0 8 9-5 8 4-9 5ZM7 19l6 3v6l-6-3Z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="workspace">
+ <button id="shade" data-act="sidebar" aria-label="收合案件清單"></button>
+ <aside id="nav" aria-label="案件導覽">
+  <header><div class="wordmark"><span data-logo></span>Freeform</div><button class="icon" data-act="sidebar" data-i="PanelLeftClose" aria-label="收合側欄"></button></header>
+  <button id="create" data-act="new"><span data-i="Plus"></span>新增設計</button>
+  <div class="sect"><span>我的案件</span><button class="icon" data-act="search" data-i="Search" aria-label="搜尋案件"></button></div>
+  <input id="search" type="search" placeholder="搜尋案件" hidden aria-label="案件關鍵字">
+  <div id="projects"></div>
+  <div class="bottom-nav">
+   <button data-act="openFile"><span data-i="FileInput"></span>匯入案件</button>
+   <button data-act="help"><span data-i="CircleHelp"></span>使用指南</button>
+   <div class="device"><span data-i="HardDrive"></span><div><b id="storage">本機儲存</b><small>資料留在此瀏覽器</small></div></div>
+  </div>
+ </aside>
+ <main>
+  <header id="top">
+   <button class="icon show-nav" data-act="sidebar" data-i="PanelLeft" aria-label="開啟側欄"></button>
+   <button id="title" data-act="rename" aria-label="重新命名案件"><b id="name"></b><span data-i="Pencil"></span></button>
+   <span id="sample">範例</span>
+   <div class="grow"></div>
+   <button class="icon" data-act="undo" data-i="Undo2" aria-label="上一步" title="上一步"></button>
+   <button class="icon" data-act="redo" data-i="Redo2" aria-label="重做" title="重做"></button>
+   <i class="divider"></i>
+   <button class="outline" data-act="data" aria-label="案件資料"><span data-i="PanelRightOpen"></span><span class="hide-small">案件資料</span></button>
+   <button class="solid" data-act="report" aria-label="匯出"><span data-i="FileDown"></span><span class="hide-small">匯出</span></button>
+  </header>
+  <div id="stream" aria-label="設計對話"><div id="thread" class="column"></div></div>
+  <footer>
+   <div class="column">
+    <div id="suggest"></div>
+    <form id="compose">
+     <textarea rows="1" id="message" maxlength="2000" placeholder="描述需求、調整條件，或問「如果…」" aria-label="設計需求"></textarea>
+     <div class="row">
+      <button type="button" class="icon" data-act="image" data-i="Paperclip" aria-label="加入平面圖或照片" title="加入平面圖或照片"></button>
+      <button type="button" class="plain" data-act="tools" aria-expanded="false"><span data-i="SlidersHorizontal"></span>工具<span data-i="ChevronDown"></span></button>
+      <div class="grow"></div>
+      <span class="ingress" id="mode">本機解析</span>
+      <button type="submit" data-i="Send" aria-label="送出" disabled id="send"></button>
+     </div>
+     <div id="tools" class="menu" hidden></div>
+    </form>
+    <div class="footnote">僅供規劃試算，設備選型與動線仍需現場驗證。</div>
+   </div>
+  </footer>
+ </main>
+</div>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<input type="file" id="upload" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="import" accept=".json,application/json" hidden>
+<div id="toast" role="status" hidden></div>
+<div id="print"></div>
+<noscript>請在瀏覽器中啟用 JavaScript 來使用自由設計。</noscript>
+<script src="icons.js"></script>
+<script src="engine.js"></script>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

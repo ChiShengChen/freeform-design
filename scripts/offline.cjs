@@ -1,0 +1,11 @@
+const fs=require('node:fs')
+const path=require('node:path')
+const read=file=>fs.readFileSync(path.resolve(__dirname,'../'+file),'utf8')
+const page=read('dist/index.html')
+  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+read('dist/style.css')+'</style>')
+  .replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,name)=>'<script>'+read('dist/'+name)+'</script>')
+  .replace('</body>',()=>'<!--\n'+read('THIRD_PARTY_NOTICES').replaceAll('--','—')+'\n-->\n</body>')
+if(page.includes('<script src=')||page.includes('rel="stylesheet"'))throw Error('Unbundled resource')
+const target=process.argv[2]||'Freeform-Design-0.1.html'
+fs.writeFileSync(target,page)
+console.log(target)
