@@ -2,6 +2,7 @@
 (function (root) {
   'use strict'
   const kinds = ['自走車', '固定手臂', '移動式手臂']
+  const dailyNames={A:'單箱自走車',B:'雙層料架自走車',C:'牽引車＋料車'}
   const fields = {
     q: ['每小時需求', '趟', 1, 100000, 1], c: ['單趟總時間', '秒', .1, 86400, .1],
     n: ['設備數量', '台', 1, 1000, 1], reserve: ['預留工時', '%', 0, 99, .1],
@@ -34,9 +35,10 @@
     const total=q&&c ? q*c : null
     const per=c ? Math.floor(cap/c+1e-9) : null
     const use=total ? total/(3600*n)*100 : null
+    const station=s.dailyPlan?.station?Math.floor(3600/s.dailyPlan.station+1e-9):Infinity
     return {q,n,c,cap,per,use,total,estimated:!v.c && !!derived,
-      max:per==null?null:per*n, limit:q?cap/Math.ceil(q/n):null,
-      delta:total==null?null:cap*n-total, min:total&&per?Math.ceil(q/per):null,
+      max:per==null?null:Math.min(per*n,station), limit:q?cap/Math.ceil(q/n):null,
+      delta:total==null?null:cap*n-total, min:total&&per&&q<=station?Math.ceil(q/per):null,
       payback:v.cost&&v.save>0?v.cost/v.save:null}
   }
   function unit(s){return s.kind===kinds[1]?'次':'趟'}
@@ -80,6 +82,10 @@
       if(src==='客戶給')s.customer[k]=x
     }
     if(s.v.c && changes.included?.length)s.included=[...new Set([...(s.included||[]),...changes.included])].filter(k=>s.v[k]!=null)
+    // The daily brief only describes the selected hourly case. Never retain
+    // its provenance once a new trip count, equipment or route replaces it.
+    if(s.dailyPlan&&(base.kind!==s.kind||base.route!==s.route||
+      ['q','c','n','kg','reserve'].some(k=>s.v[k]!==base.v[k])))delete s.dailyPlan
     return s
   }
   function normalize(text) {
@@ -407,6 +413,14 @@
   function facts(s){
     const a=calculate(s)
     const list=Object.keys(fields).filter(k=>s.v[k]!=null).map(k=>[label(s,k)[0],fmt(s.v[k])+' '+label(s,k)[1],s.src[k]])
+    if(s.dailyPlan){
+      const d=s.dailyPlan
+      list.push(['日搬運方案',d.id+' '+dailyNames[d.id]+' · '+fmt(d.boxes)+' 箱／'+fmt(d.hours)+' 小時','試算採用'],
+        ['每趟載量',fmt(d.size)+' 箱','待核對'],['每日趟數',fmt(Math.ceil(d.boxes/d.size))+' 趟','依箱數換算'])
+      if(d.station!=null)list.push(['共用站',d.station?fmt(d.station)+' 秒／趟':'無','試算採用'])
+      if(d.unit!=null)list.push(['單台估價',fmt(d.unit)+' 元','試算採用'])
+      if(d.setup!=null)list.push(['建置費',fmt(d.setup)+' 元','試算採用'])
+    }
     if(!s.v.n)list.push(['比較基準','1 台','假設'])
     if(a.estimated)list.push(['往返時間',fmt(a.c)+' 秒','依距離推算'])
     if(s.included?.length)list.push(['已含在總時間內',s.included.map(k=>label(s,k)[0]).join('、'),'分段計時'])
@@ -646,7 +660,7 @@
     project.turns.push(t);project.cursor=project.turns.length-1
     if(project.title==='新設計')project.title=t.msg.slice(0,20)
   }
-  const api={kinds,fields,sources,normalize,clone,valid,fmt,duration,unit,label,blank,calculate,parse,patch,design,tryDesign,recall,rankVariants,queue,splits,videoTurn,question,describe,facts,accept,makeTurn,respond,examples,example,newCase,push}
+  const api={kinds,dailyNames,fields,sources,normalize,clone,valid,fmt,duration,unit,label,blank,calculate,parse,patch,design,tryDesign,recall,rankVariants,queue,splits,videoTurn,question,describe,facts,accept,makeTurn,respond,examples,example,newCase,push}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.Freeform=api
 })(globalThis)

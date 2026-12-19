@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview,X=globalThis.FreeformExplore,V=globalThis.FreeformVision,L=globalThis.FreeformLayout
+const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview,X=globalThis.FreeformExplore,V=globalThis.FreeformVision,L=globalThis.FreeformLayout,D=globalThis.FreeformDaily
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const icon=(i,w=18)=>`<svg class="symbol" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Symbols[i]||Symbols.Box}</svg>`
@@ -80,6 +80,7 @@ function factList(s){
   return `<div class="facts-list">${E.facts(s).map(([k,v,src])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b><span>${esc(src)}</span></div>`).join('')}</div>`
 }
 function facts(s,t={}){
+  if(t.daily)return dailyFacts(t)
   const quotes=Array.isArray(t.aiEvidence)?t.aiEvidence.filter(r=>r&&E.valid(r.field,r.result)&&typeof r.evidence==='string'&&t.msg.includes(r.evidence)):[]
   const source=quotes.length?`<div class="aiSource"><b>AI 本輪解讀</b>${quotes.map(r=>{
     const [label,u]=E.label(s,r.field)
@@ -229,6 +230,87 @@ function exploreView(t){
       <p>上限依每台能跑完的完整${u}數計算。${baseline.queue?'有尖峰資料時，另檢查整小時完成量與等待上限。':'目前未提供到單時間，尚未檢查排隊。'}工時目標、動線與設備空間仍須現場確認。報價只套用於這輪探索。</p>
     </details></section>`
 }
+function dailyFacts(t){
+  const v=t.daily.v,details=D.facts(t.daily)
+  if(t.guard?.buffer)details.push(['每趟緩衝',E.fmt(t.guard.buffer)+' 秒','案件限制'])
+  if(t.guard?.fleet!=null)details.push(['台數上限',t.guard.fleet?t.guard.fleet+' 台':'不增購','案件限制'])
+  if(currentOf(t).v.reserve)details.push(['預留工時',E.fmt(currentOf(t).v.reserve)+'%','沿用本案'])
+  if(v.kg)details.push(['整批淨重','未含包裝、料架及治具','待核對'])
+  return `<details class="facts"><summary>${icon('ListChecks',16)}事實與假設 ${icon('ChevronDown',15)}</summary>
+    <div class="facts-list">${details.map(([k,x,src])=>`<div><span>${esc(k)}</span><b>${esc(x)}</b><span>${esc(src)}</span></div>`).join('')}</div></details>`
+}
+function dailyChips(t){
+  const what=t.ask?.key,alternative=D.relief(t)
+  if(alternative)return chip('試試'+alternative.label,'SlidersHorizontal','shortReply','如果'+alternative.label+'呢？')+chip('案件記憶','Bookmark','memory')
+  const replies={
+    hours:['8 小時','12 小時'],cycle:['每趟 120 秒','每趟 150 秒','每趟 180 秒'],
+    batch:['只能單箱','每趟最多 2 箱','每趟最多 4 箱'],
+    station:['沒有共用站','交接站 60 秒','交接站 130 秒'],fleet:['目前 1 台','目前 2 台']
+  }[what]||[]
+  return replies.map(m=>chip(m,'MessageSquare','shortReply')).join('')+
+    (what==='prices'?chip('補單價','Coins','dailyPrice'):'')+
+    (what?chip('先跳過','ChevronRight','shortReply'):'')+
+    (assist&&provider&&!t.aiText?chip('AI 看方案','Sparkles','shortReply'):'')+
+    chip('看圖設計','ImagePlus','visual')
+}
+function dailyView(t){
+  const {list,best}=D.compare(t),v=t.daily.v
+  const known=[E.fmt(v.boxes)+' 箱／日',v.hours&&E.fmt(v.hours)+' 小時',v.cycle&&'共用基準 '+E.fmt(v.cycle)+' 秒／趟',
+    v.batch&&'最多 '+v.batch+' 箱／趟',v.station!=null&&(v.station?'交接站 '+E.fmt(v.station)+' 秒':'無共用站'),
+    v.budget&&'預算 '+D.money(v.budget),t.guard?.buffer&&'緩衝 '+t.guard.buffer+' 秒',
+    currentOf(t).v.reserve&&'預留 '+currentOf(t).v.reserve+'%',t.guard?.fleet&&'最多 '+t.guard.fleet+' 台'].filter(Boolean)
+  function row(r){
+    const choice=r.id===best?.id
+    const details=[r.hint,r.kg&&'每趟貨物 '+E.fmt(r.kg)+' kg，另核對包裝與料架。',
+      r.threshold!=null&&'單台每趟工時上限 '+E.fmt(r.threshold)+' 秒。',r.cycle&&'比較工時 '+E.fmt(r.cycle)+' 秒。',
+      r.capacity!=null&&'按此台數每小時最多 '+E.fmt(r.capacity)+' 趟。',
+      r.cost!=null&&E.fmt(r.n)+' 台 × '+D.money(r.unit)+(v.setup==null?'，不含建置費。':' ＋ 建置費 '+D.money(v.setup)+'。')].filter(Boolean)
+    const hint=r.q==null?r.hint:r.n==null?'單台每趟上限 '+E.fmt(r.threshold)+' 秒':r.issues.length?'':r.cost!=null?
+      (v.setup==null?'設備小計 ':'合計 ')+D.money(r.cost):r.ceiling!=null?'單價至多 '+D.money(r.ceiling)+(v.setup==null?'，未扣建置費':''):'單價待確認'
+    return `<div class="dayOption ${choice?'winner':r.issues.length?'limited':''}">
+      <div class="dayHead"><b class="letter">${r.id}</b><b>${r.name}</b>
+        ${choice?'<span class="choice">優先核對</span>':''}<div class="grow"></div>
+        ${r.ready?action('dailyPick','試算 '+r.id,'',choice?'solid smallbtn':'outline smallbtn',r.id):''}</div>
+      <div class="dayNumbers"><b>${r.size} 箱／趟</b><span>${E.fmt(r.trips)} 趟／日</span>
+        ${r.q?`<span>${E.fmt(r.q)} 趟／時</span>`:''}${r.n?`<b>${E.fmt(r.n)} 台</b>`:''}</div>
+      ${r.issues.length?`<p class="dayIssue">${esc(r.issues.join(' · '))}</p>`:''}
+      ${r.q?`<details><summary>${esc(hint||'查看配置')} ${icon('ChevronDown',14)}</summary><p>${esc(details.join(' '))}</p></details>`:`<p>${esc(hint)}</p>`}
+    </div>`
+  }
+  const examples=list.filter(r=>r.ready&&!r.unit)
+  const demo=examples.length===3?`<details class="dayDemo"><summary>用虛構單價看估價範例</summary>
+    <p>僅示範設備費，未含建置或維護。不參與推薦，也不存入報價。</p>
+    ${examples.map((r,i)=>`<p>${r.id}　${r.n} 台 × ${[30,42,90][i]} 萬 ＝ ${E.fmt(r.n*[30,42,90][i])} 萬</p>`).join('')}</details>`:''
+  return `<section class="toolcard dayCard" aria-label="日搬運設計">
+    <div class="toolhead">${icon('Truck')}<b>日搬運設計</b><div class="grow"></div>${action('dailyPrice','比較報價','Coins','outline smallbtn')}</div>
+    <div class="dayBase">${esc(known.join(' · '))}</div>
+    ${list.map(row).join('')}${demo}
+    <small>${v.cycle?'各載法先用同一工時比較，可說「B 每趟 180 秒」修正。':''}${v.station==null?'尚未核對共用站。':''}依均勻出貨估算。載重、通道和尖峰排隊需另驗。</small>
+    </section>`
+}
+function dailyPrice(){
+  const t=latest()
+  if(!t?.daily)return
+  const d=E.clone(t.daily)
+  const inputs=['unitA','unitB','unitC','unit','setup','budget']
+  dialog('日搬運估價',`<form id="dailyPrices">
+    <p>輸入新台幣的單台價格。各案單價優先，共同比較單價只用在缺價的方案。未確認的金額可留白。</p>
+    <div class="dailyPrices">${inputs.map(k=>`<label class="stack">${k.startsWith('unit')&&k.length===5?k[4]+' · '+D.names[k[4]]:D.labels[k][0]}
+      <input type="number" name="${k}" min="${D.labels[k][2]}" max="1000000000000" step="1" inputmode="numeric" value="${d.v[k]??''}" placeholder="待確認"></label>`).join('')}</div>
+    <p class="muted">總額為所需台數乘以單價，再加一次建置費。建置費留白只比較設備小計，明確為零可填 0。</p>
+    ${buttons('重算方案')}</form>`)
+  $('#dailyPrices').onsubmit=e=>{
+    e.preventDefault()
+    if(latest()!==t)return close()
+    for(const [k,x] of new FormData(e.target)){
+      if(!x){delete d.v[k];delete d.src[k]}
+      else if(d.v[k]!==+x){d.v[k]=+x;d.src[k]='你提供'}
+    }
+    if(!D.validDaily(d))return toast('請核對金額。')
+    close();record(D.turn(t,'更新日搬運報價',d))
+  }
+}
+
 function quoteDialog(){
   const t=latest()
   if(!t?.explore)return
@@ -262,7 +344,7 @@ function exploreLink(t){
   return `<button type="button" class="plain exploreLink" data-act="explore">${icon('GitBranch',17)}<b>自主探索</b><span>${esc(summary)}</span>${icon('ChevronRight',15)}</button>`
 }
 function advice(t){
-  if(t.scene||t.layoutTrial)return ''
+  if(t.scene||t.layoutTrial||t.daily||t.dailyTrial)return ''
   const p=project(),active=Object.values(M.recall(p).active)
   const limits=active.filter(e=>e.key!=='note')
   const memory=limits.length?`<button class="guard" data-act="memory">${icon('Bookmark',15)}<span>${esc(limits.map(M.label).join(' · '))}</span>${icon('ChevronDown',14)}</button>`:''
@@ -315,6 +397,7 @@ function memoryDialog(){
     ${t?.trial?`<details><summary>試算　${esc(headline(t.trial))}</summary>${factList(t.trial)}</details>`:''}
     ${t?.burst?burstNotes(t):''}
     ${t?.ask?`<p class="muted spaced">下一個待確認條件　${esc(t.ask.text)}</p>`:''}
+    ${D.recent(p)?`<h3>日搬運設計</h3><p>${E.fmt(D.recent(p).v.boxes)} 箱／日 · ${D.recent(p).v.hours?E.fmt(D.recent(p).v.hours)+' 小時':'有效工時待確認'} ${action('daily','回到比較','GitBranch','plain smallbtn')}</p>`:''}
     <h3>目前限制與備註</h3>
     ${Object.values(active).map(decision).join('')||'<p class="muted">可直接說「不加車，因為今年沒有預算」或「裝卸至少 35 秒」。也可以在方案旁按「排除」。</p>'}
     <div class="row wrap spaced">${action('addDecision','新增限制','Plus','outline smallbtn')}${active.note?'':action('editDecision','現場備註','Pencil','plain smallbtn','note')}</div>
@@ -345,6 +428,8 @@ function decisionDialog(options,edit=false){
 }
 
 function autoView(t){
+  if(t.daily)return dailyView(t)
+  if(t.dailyTrial)return trialButtons()
   if(t.scene)return sceneCard(t)
   if(t.layoutTrial)return trialButtons()
   if(t.explore||t.stress!=null)return ''
@@ -451,6 +536,8 @@ function assistant(t,last){
 function suggestions(t) {
   if(!t)return ''
   const s=currentOf(t)
+  if(t.daily)return dailyChips(t)
+  if(t.dailyTrial)return chip('回到日搬運設計','GitBranch','daily')+chip('另存方案','Bookmark','bookmark')
   if(t.scene)return sceneChips(t.scene)
   if(t.layoutTrial&&project().turns[project().cursor-1]?.scene)return chip('回到看圖設計','GitBranch','undo')+chip('編輯佈局','Map','map')
   if(t.fromOption&&project().turns[project().cursor-1]?.explore)return chip('回到方案比較','GitBranch','undo')+chip('另存方案','Bookmark','bookmark')
@@ -480,19 +567,19 @@ function suggestions(t) {
   const example=project().example&&s.kind===E.kinds[0]&&s.v.q===20&&s.v.c===150&&s.v.n===1
   return chip('如果 '+q+' '+E.unit(s)+'呢？','SlidersHorizontal')+
     (example?chip('26 趟，不加車呢？','Target','shortReply','如果變成 26 趟呢？但老闆不想買新車。'):'')+
-    chip('看圖設計','ImagePlus','visual')+chip('自主探索','GitBranch','explore')+chip('主動設計','Sparkles','plan')+
+    chip('日搬運設計','Truck','daily')+chip('看圖設計','ImagePlus','visual')+chip('自主探索','GitBranch','explore')+chip('主動設計','Sparkles','plan')+
     (s.kind===E.kinds[1]?(t.guard?.fleet==null?chip('如果用兩台呢？','Combine'):chip('案件記憶','Bookmark','memory')):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
     (project().variants?.length?chip('比較方案','GitBranch','variants'):chip('試算回收期','Calculator','finance'))
 }
 function welcome(){
   return `<div class="welcome"><div class="welcome-logo">${logo}</div><h1>想改善哪一段作業？</h1><p>直接描述現場，先從你知道的條件開始。</p>
     <div class="examples">${E.examples.map(([n,m],i)=>`<button data-act="seed" data-p="${i}">${icon(['Warehouse','Settings2','Truck'][i],24)}<b>${n}</b><span>${m}</span></button>`).join('')}</div>
-    ${action('visual','從照片或平面圖開始','ImagePlus','outline')}</div>`
+    <div class="dayStart">${action('shortReply','每天搬 500 箱，怎麼配車？','Truck','outline','這個工廠每天要搬 500 箱。')}${action('visual','從照片或平面圖開始','ImagePlus','outline')}</div></div>`
 }
 function render() {
   const p=project(), t=latest()
   const mem=M.recall(p)
-  if(t){t.guard=M.scope(mem.rules,t);if(t.explore)X.refresh(t);else R.refresh(t)}
+  if(t){t.guard=M.scope(mem.rules,t);if(t.daily)D.refresh(t);else if(t.explore)X.refresh(t);else R.refresh(t)}
   $('#memBtn i').hidden=!Object.keys(mem.active).length
   $('#name').textContent=p.title;$('#sample').hidden=!p.example
   document.title=p.title+' · Freeform'
@@ -665,7 +752,7 @@ async function callAI(data,controller,service=provider,onStage){
   const response=await fetch('/api/assist',{method:'POST',headers,body:JSON.stringify(data),
     cache:'no-store',redirect:'error',signal})
   const body=await F.readResponse(response,onStage)
-  return data.task==='layout'?V.parse(body):AI.proposal(body,data.text,data.context)
+  return data.task==='layout'?V.parse(body):data.task==='daily'?D.response(body):AI.proposal(body,data.text,data.context)
 }
 function settings(info){
   const active=assist
@@ -676,7 +763,7 @@ function settings(info){
   const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，會使用該帳號的額度。可選擇單次附圖。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。探索中的方案數值、推薦代號、工時測試和已填的總投資金額也會送出。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote}「看圖設計」僅送這一張圖與本次文字，圖片與標註會存入本機案件及 JSON。選「只問圖片」會附上目前案件資料，圖片不留在案件中。底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。探索中的方案數值、推薦代號、工時測試和已填的總投資金額也會送出。日搬運設計會送出本輪文字、箱量、重量、工時、有效限制、預算、單價與方案試算，不附歷史、圖片或案件名稱。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote}「看圖設計」僅送這一張圖與本次文字，圖片與標註會存入本機案件及 JSON。選「只問圖片」會附上目前案件資料，圖片不留在案件中。底圖、影片、案件名稱與其他案件不會自動送出。</p>
     <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
     <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
     <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
@@ -684,7 +771,11 @@ function settings(info){
     <div class="endrow">${active?action('stopAI','關閉 AI','','outline'):action('close','取消')}<button class="solid" id="optIn">${icon('Check',16)}${active?'儲存設定':'同意並開啟'}</button></div>
   </div>`)
   const history=$('#historyOpt'),toggle=$('#optIn'),probe=$('#probe'),notice=$('#probeResult')
-  const preview=()=>{$('#aiPacket').textContent=JSON.stringify(AI.packet(project(),'',history.checked).context,null,2)}
+  const preview=()=>{
+    const context=AI.packet(project(),'',history.checked).context
+    const view=latest()?.daily?{一般對話:context,日搬運設計:D.packet(latest(),'').context}:context
+    $('#aiPacket').textContent=JSON.stringify(view,null,2)
+  }
   history.onchange=preview;preview()
   toggle.onclick=()=>{
     withHistory=history.checked;assist=true;provider=info;paintMode();close()
@@ -758,12 +849,13 @@ async function submitMessage(text){
   }
   if(!aiImage&&/^(?:看圖設計|上傳平面圖|辨識設備|看圖規劃)[？?]?$/.test(text.trim()))return visualDialog()
   if(!aiImage&&/^(?:試試|載入|開啟)?(?:範例平面圖|看圖範例|平面圖範例)[？?]?$/.test(text.trim()))return sampleScene()
-  const local=F.local(latest(),text,{ai:assist&&!!provider,image:!!aiImage,variants:project().variants})
+  const local=F.local(latest(),text,{ai:assist&&!!provider,image:!!aiImage,variants:project().variants,project:project()})
   if(local?.command==='annotate')return markDialog(latest().scene.view==='plan'?'scale':'box')
   if(local?.command==='memory')return memoryDialog()
   if(local?.command)return send(text)
-  if(local)return record(local,text)
-  if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
+  const daily=assist&&provider&&D.wantsAI(latest(),local)?D.finish(project(),local):null
+  if(local&&!daily)return record(local,text)
+  if(!daily&&(!assist||!provider||!aiImage&&AI.localAction(text)))return send(text)
   const selected=project(),last=latest(),snapshot=JSON.stringify(state())
   const ticket={text,selected,image:aiImage,height:aiImageHeight,layout:!!aiImage&&$('#imageTask').value==='layout',controller:new AbortController()}
   if(ticket.layout&&(ticket.height<80||ticket.height>3200)){input.value=text;resizeInput();return toast('圖片比例過長，請裁切或選「只問圖片」。')}
@@ -772,7 +864,7 @@ async function submitMessage(text){
   paintMode()
   const stage=beginProgress(ticket)
   try{
-    const data=ticket.layout?{text,task:'layout'}:AI.packet(selected,text,withHistory)
+    const data=ticket.layout?{text,task:'layout'}:daily?D.packet(daily,text):AI.packet(selected,text,withHistory)
     if(ticket.image)data.image=ticket.image
     const result=await callAI(data,ticket.controller,provider,stage)
     if(!current())return
@@ -783,7 +875,8 @@ async function submitMessage(text){
       turn=L.turn(last,text,scene)
       turn.aiModel=provider.model;turn.aiImage=true
       selected.images[id]=ticket.image
-    }else turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
+    }else if(daily)turn=D.withAdvice(daily,result,provider.model)
+    else turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
     ticket.finish()
     aiTicket=null;busy=false;paintMode();record(turn,text)
   }catch(e){
@@ -1193,7 +1286,7 @@ function checkCase(payload){
   for(const t of [...p.turns,...saved]){
     if(Object.hasOwn(t,'scene')&&(!L.valid(t.scene)||!Object.hasOwn(p.images,t.scene.image)||t.tool!=='vision'||t.explore||t.ranking))throw Error()
     if(t.layoutTrial!==undefined&&(t.layoutTrial!==true||!t.trial?.plan||t.tool!=='map'))throw Error()
-    if(!M.validTurn(t)||!X.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
+    if(!D.validTurn(t)||!M.validTurn(t)||!X.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
     delete t.guard
     if(t.ranking&&(!Object.hasOwn(F.titles,t.ranking.by)||!Array.isArray(t.ranking.rows)||
       t.ranking.rows.some(r=>!r||typeof r.name!=='string'||typeof r.issue!=='string'||
@@ -1228,13 +1321,14 @@ function report() {
     <h3>${timed?'不含工時緩衝　':''}${esc(lead)}</h3><p>${esc(body)}</p>
     ${timed?`<h3>含緩衝的產能</h3><p>每${E.unit(s)} ${E.fmt(timed.effective)} 秒，每小時上限 ${timed.max} ${E.unit(s)}，${timed.pass?'達標':'未達標'}。</p>`:''}
     ${limits.length?`<p>設計限制　${esc(limits.join('、'))}</p>`:''}
+    ${s.dailyPlan?`<p>日搬運方案 ${s.dailyPlan.id}　${D.names[s.dailyPlan.id]} · 每天 ${E.fmt(s.dailyPlan.boxes)} 箱，${E.fmt(s.dailyPlan.hours)} 小時，每趟 ${s.dailyPlan.size} 箱。請核對實際裝載量與交接動線。</p>`:''}
     ${metrics(s)}
     ${s.plan?P.draw(s.plan,p.images,s.blocked,false,s.route==='繞行待選')+s.plan.pins.map((o,i)=>`<p>${i+1}. ${esc(o.text)}</p>`).join(''):p.example&&s.kind===E.kinds[0]&&s.route==='中央通道'?P.illustration():''}
     ${s.v.cost!=null||s.v.save!=null?'<h3>投資效益</h3><p>'+esc(E.describe(s,'finance').join(''))+'</p>':''}
     <h3>事實與假設</h3>${factList(s)}
     <p class="muted">依一小時平均工時與整趟數估算。尚未檢查碰撞、轉彎半徑、實際動作及尖峰排隊。</p></div>`
   $('#print').innerHTML=content
-  dialog('匯出案件',`${latest()?.trial?'<p class="warn">方案摘要只包含草稿。若要納入情境，請先套用。JSON 會保留完整對話與底圖。</p>':''}${content}
+  dialog('匯出案件',`${latest()?.daily?'<p class="warn">日搬運比較尚未套用，摘要只列目前草稿。</p>':''}${latest()?.trial?'<p class="warn">方案摘要只包含草稿。若要納入情境，請先套用。JSON 會保留完整對話與底圖。</p>':''}${content}
     <div class="endrow">${action('json','下載案件 JSON','FileJson','outline')}${action('print','列印 / PDF','Printer','solid')}</div>`)
 }
 let stopVideo=()=>{}
@@ -1497,6 +1591,8 @@ function help(){
     <h3>關鍵追問與工時波動</h3><p>先回答「可以分批叫料」或「不能分批叫料」。工時吃緊時，按「工時壓力測試」比較每趟多花 1、3 或 5 秒的結果。說「如果每趟多花 3 秒呢？」只預覽，說「每趟預留 3 秒」才加入本案，原始量測會保留。緩衝秒數和每小時預留百分比會分開計算。</p>
     <h3>案件記憶與主動設計</h3><p>說「不加車，因為預算已用完」或「裝卸至少 35 秒」。遇到產能或排隊瓶頸，會依限制比較可試的做法。按「排除」可記下理由。從上方書籤查看記憶或重新納入，也能用上一步復原。主動設計不會自動修改草稿。</p>
     <h3>反向設計</h3><p>試試「如果多 6 趟，但我不想多買一台車」。回答「上下料 40 秒」就能查看該段的目標。這些時間是待驗證的試算，按套用才會改草稿。</p>
+    <h3>日搬運設計</h3><p>說「每天搬 500 箱」，再補可用小時和來回工時。說「每趟最多 4 箱」「交接站 130 秒」或「B 每台 42 萬」。按試算後才決定是否套用。日需求先均勻分配，不能代替尖峰排隊與現場選型驗證。</p>
+    ${action('dailyExample','試用每天 500 箱','Truck','outline')}
     <h3>看圖設計</h3><p>按迴紋針加入圖片。等比例平面圖可在本機找實心圖框，或用「AI 附圖」辨識設備。先核對框，再試「2 號是貨架」「A 站放在 1 號右側」「走下側」。按「標註與定比例」補禁行區、移動站點或指定實長，最後按「試算路線」。照片只供標註及配置建議。</p>
     ${action('sampleScene','試用範例平面圖','Map','outline')}
     <h3>估算方式</h3><p>優先用實測總時間，否則以兩倍單程距離除以車速，加上裝卸和等待。每台可跑完整趟數向下取整，再算最低台數。使用率依完整一小時估計。</p>
@@ -1559,6 +1655,16 @@ function act(id,param=''){
       if(latest().explore?.by!==by)record(X.start(latest(),by,param?X.titles[by]:'自主探索方案'))
       break
     }
+    case 'dailyExample':close();add(E.newCase());submitMessage('這個工廠每天要搬 500 箱。');break
+    case 'daily':{
+      close()
+      if(D.recent(p))submitMessage('回到日搬運設計')
+      else if(!input.value){input.value='每天要搬 ';resizeInput();input.focus()}
+      else input.focus()
+      break
+    }
+    case 'dailyPick':if(latest()?.daily)record(D.stage(latest(),param));break
+    case 'dailyPrice':dailyPrice();break
     case 'quotes':quoteDialog();break
     case 'tryOption':{
       const next=X.pick(latest(),param)
@@ -1628,7 +1734,7 @@ function act(id,param=''){
     case 'print':close();window.print();break
   }
 }
-$('#tools').innerHTML=[['visual','看圖設計','ImagePlus'],['sampleScene','範例平面圖','Map'],['explore','自主探索','GitBranch'],['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
+$('#tools').innerHTML=[['daily','日搬運設計','Truck'],['visual','看圖設計','ImagePlus'],['sampleScene','範例平面圖','Map'],['explore','自主探索','GitBranch'],['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
 document.addEventListener('click',e=>{
   if(!e.target.closest('#tools,[data-act="tools"]'))toggleTools(false)
   const b=e.target.closest('button[data-act]')

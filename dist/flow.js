@@ -1,7 +1,7 @@
 /* Conversation policy. Model output may propose edits or a tool name, never an executable action.
  * All queue inputs come from the visible text, explicit controls and the current case.
  */
-(function(root,E,AI,M,R,X,L){
+(function(root,E,AI,M,R,X,L,D){
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const prompt=(key,text,why)=>({key,text,why})
@@ -368,6 +368,8 @@
   // Then recompute any derived comparison with the new constraints in force.
   function local(prev,msg,options={}){
     if(options.image)return null
+    const daily=D.command(prev,msg,options.project)
+    if(daily)return daily
     const layout=L.command(prev,msg)
     if(layout)return layout
     // A request and one simple condition may be spoken together. Treat the
@@ -396,6 +398,13 @@
   }
   function finalize(project,turn,input=''){
     const prev=project.turns[project.cursor]
+    if(turn.daily)return D.finish(project,turn)
+    if(turn.dailyTrial){turn.guard=M.recall(project).rules;return turn}
+    if(prev?.daily&&turn.decisions?.length&&turn.requested!=null&&turn.s===prev.s&&turn.trial===prev.trial){
+      const next=D.turn(prev,turn.msg,E.clone(prev.daily),turn.note)
+      next.decisions=turn.decisions
+      return D.finish(project,next)
+    }
     if(turn.scene||turn.layoutTrial){
       turn.guard=M.recall(project).rules
       return turn
@@ -430,4 +439,5 @@
   typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
   typeof module==='object'&&module.exports?require('./review.js'):globalThis.FreeformReview,
   typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore,
-  typeof module==='object'&&module.exports?require('./layout.js'):globalThis.FreeformLayout)
+  typeof module==='object'&&module.exports?require('./layout.js'):globalThis.FreeformLayout,
+  typeof module==='object'&&module.exports?require('./daily.js'):globalThis.FreeformDaily)

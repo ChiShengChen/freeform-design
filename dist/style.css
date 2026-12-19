@@ -553,3 +553,38 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
   #pendingImage{flex-wrap:wrap}
   #imageTask{font-size:.81rem}
 }
+
+/* Daily logistics brief */
+.dayStart{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.dayCard .toolhead{padding-bottom:5px;color:var(--deep)}
+.dayBase,.dayCard small,.dayOption p,.dayOption details,.dayDemo{font-size:.875rem;color:#52695e;line-height:1.55}
+.dayBase{margin:0 0 10px}
+.dayCard small{display:block;padding:7px 2px 0}
+.dayOption{padding:12px 10px;border-top:1px solid var(--line)}
+.dayOption.winner{padding:11px 9px;background:#effaf4;border:1px solid #b6dfca;border-radius:12px}
+.dayOption.winner+.dayOption{border-color:transparent}
+.dayHead,.dayNumbers,.dayOption summary{display:flex;align-items:center;gap:8px}
+.dayHead{line-height:1.45;font-size:1rem}
+.dayNumbers{flex-wrap:wrap;gap:3px 15px;color:#355749;margin:6px 0 2px;font-size:.925rem}
+.dayNumbers b:last-child{color:var(--deep)}
+.dayOption p{margin:3px 0 0}
+.dayOption .dayIssue{color:#984410;font-weight:550}
+.dayOption summary,.dayDemo summary{cursor:pointer;min-height:29px}
+.dayOption details[open] svg{transform:rotate(180deg)}
+.dayOption summary::-webkit-details-marker{display:none}
+.dayOption.limited .dayNumbers{color:#68726e}
+.dayDemo{background:var(--tint);padding:9px 12px;border-radius:9px}
+.dayDemo p{margin:5px 0}
+.dailyPrices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.dailyPrices input{width:100%;min-width:0}
+@media(max-width:600px){
+  .dayCard.toolcard{padding:10px}
+  .dayOption{padding:10px 4px}
+  .dayOption.winner{padding:9px 4px}
+  .dayHead{font-size:.91rem;gap:5px;flex-wrap:wrap}
+  .dayHead .smallbtn{min-height:36px;padding:0 8px}
+  .dayNumbers{gap:3px 10px;font-size:.86rem}
+  .dayHead .choice{font-size:.74rem;padding:2px 5px}
+  .dayStart button{width:100%}
+  .dailyPrices{grid-template-columns:minmax(0,1fr);gap:9px}
+}
