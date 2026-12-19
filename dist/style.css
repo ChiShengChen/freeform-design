@@ -394,3 +394,40 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
  .targetNote{font-size:.82rem}
  .inlineRank li{padding:10px 4px;font-size:.84rem}
 }
+
+/* Case decisions and actionable alternatives */
+#memBtn{position:relative}
+#memBtn i{width:9px;height:9px;position:absolute;top:5px;right:5px;background:#05845e;border:1.5px solid white;border-radius:50%}
+.plans{padding:14px 17px 12px}
+.plans .toolhead{gap:8px;padding:0 0 6px;color:var(--deep)}
+.plans .toolhead button{padding:0 4px;min-height:32px}
+.guard{margin:9px 0 0;padding:5px 10px;min-height:31px;background:var(--tint);color:var(--deep);font-size:.875rem;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.guard svg{flex-shrink:0}
+.plans .guard{margin:0 0 6px}
+.planWhy,.recheck{font-size:.94rem;margin:6px 0 10px}
+.recheck,.proposal .tight{color:#8b4c0d}
+.proposal,.decision{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:13px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.proposal>div:first-child,.decision>div:first-child{flex:1;min-width:0}
+.proposal small,.evidence{display:block;margin-top:3px;font-size:.875rem;line-height:1.55}
+.evidence{color:var(--deep);font-weight:500}
+.proposalActions,.decision>div+div{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.plans .smallbtn,.memo .smallbtn{font-size:.875rem;min-height:35px}
+.proposal .solid{font-size:.875rem;min-height:35px;padding:2px 14px;border-radius:8px}
+.plans p.muted{padding-top:9px;border-top:1px solid var(--line)}
+#decisionForm textarea{resize:vertical;min-height:82px;font-size:1rem}
+.memo summary{cursor:pointer;font-size:.94rem;padding:10px 0;overflow-wrap:anywhere}
+.memo details{border-bottom:1px solid var(--line)}
+.memo h3{margin:22px 0 10px;font-size:1rem}
+.memo ol{padding:0 0 6px;list-style:none;margin:0}
+.memo li{font-size:.9rem;margin:5px 0;overflow-wrap:anywhere}
+.memo .decision p{font-size:.9rem;margin-top:3px;color:var(--soft);white-space:pre-wrap}
+.memo .spaced+details{margin-top:15px}
+.memo>.endrow{margin-bottom:0}
+@media(max-width:620px){
+  .proposal,.decision{flex-direction:column;gap:9px;align-items:stretch}
+  .plans{padding:10px 12px}
+  .proposalActions button,.memo .smallbtn{min-height:39px}
+  .proposalActions .solid,.proposalActions .outline{padding:0 22px}
+  .plans .toolhead{gap:5px}
+  .plans .toolhead button svg{display:none}
+}

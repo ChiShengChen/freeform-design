@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow
+const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const icon=(i,w=18)=>`<svg class="symbol" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Symbols[i]||Symbols.Box}</svg>`
@@ -65,8 +65,9 @@ function trimImages(p){
   for(const v of p.variants||[])if(v.state.plan?.image)refs.add(v.state.plan.image)
   for(const k of Object.keys(p.images))if(!refs.has(k))delete p.images[k]
 }
-function record(t) {
+function record(t,input='') {
   if(busy)cancelAI(true)
+  t=F.finalize(project(),t,input)
   E.push(project(),t);trimImages(project());save();render()
 }
 function listProjects(){
@@ -141,8 +142,8 @@ function burstView(t){
     <div id="burstResult" aria-live="polite">${burstTable(t,m)}</div>
     <div class="peakActions">${action('peak','調整到單與停機','SlidersHorizontal','plain smallbtn')}
       ${m.right?action('useComparison','試算'+(m.mode==='improve'?'改善後工時':m.right.n+' 台'),'','outline smallbtn'):''}</div>
-    ${t.trial?`<details class="peakDraft"><summary>保留或套用目前條件</summary>
-      <div class="muted">套用左欄的 ${m.left.n} 台、每小時 ${m.q} 筆，每趟 ${E.fmt(m.left.c)} 秒。尖峰設定保留在這輪對話。</div>${trialButtons()}</details>`:''}
+    ${t.trial?`<details class="peakDraft" ${!m.left.pending&&m.left.passes===true?'open':''}><summary>保留或套用目前條件</summary>
+      <div class="muted">套用目前的 ${m.left.n} 台、每小時 ${m.q} 筆，每${E.unit(m.left.state)} ${E.fmt(m.left.cycle)} 秒。尖峰條件會帶入下一輪。</div>${trialButtons()}</details>`:''}
     </section>`
 }
 function rankView(t){
@@ -158,11 +159,85 @@ function rankView(t){
       ${action('variants','帶回方案','GitBranch','outline smallbtn')}</div>
     ${t.trial?trialButtons():''}</section>`
 }
+function advice(t){
+  const plan=M.propose(t),p=project(),active=Object.values(M.recall(p).active)
+  const limits=active.filter(e=>e.key!=='note')
+  const memory=limits.length?`<button class="guard" data-act="memory">${icon('Bookmark',15)}<span>${esc(limits.map(M.label).join(' · '))}</span>${icon('ChevronDown',14)}</button>`:''
+  const conflict=plan.issues.length?`<div class="warn">${esc(plan.issues.join('、'))}。草稿未套用這組條件。${action('memory','查看限制','','plain smallbtn')}</div>`:''
+  if(!plan.show||!plan.baseline&&!plan.why||t.ranking||t.goal==='finance')return memory+conflict
+  const u=E.unit(currentOf(t)),q=currentOf(t).v.q
+  const metrics=x=>[x.n+' 台',E.fmt(x.cycle,2)+' 秒／'+u,x.queue?'完成 '+x.queue.completed+'／'+q:'上限 '+E.fmt(x.max)+' '+u+'／時',
+    x.queue?'P95 等待 '+E.fmt(x.queue.wait95/60,1)+' 分鐘':''].filter(Boolean).join(' · ')
+  const row=(x,i)=>`<div class="proposal">
+      <div><b>${esc(x.title)}</b>
+      <span class="evidence">${esc(metrics(x))}</span>
+      <small>${esc(x.detail)}${x.even&&x.id!=='level-even'?'需能整小時均勻叫料。':''}</small>
+      ${x.slack<30&&x.id!=='reserve'?`<small class="tight">每小時合計只剩 ${E.fmt(x.slack)} 秒餘裕，請核對工時波動。</small>`:''}</div>
+      <div class="proposalActions">${x.keys.length?action('exclude','排除','','plain smallbtn',x.id):''}
+      ${action('tryPlan','試算','',i===0?'solid':'outline smallbtn',x.id)}</div></div>`
+  const failed=plan.failed[0]
+  return `${conflict}<section class="toolcard plans" aria-label="主動設計">
+    <div class="toolhead">${icon('Sparkles')}<b>主動設計</b><div class="grow"></div>
+    ${action('memory','案件記憶'+(active.length?' · '+active.length:''),'Bookmark','plain smallbtn')}</div>
+    ${memory}
+    ${plan.why?`<p class="planWhy">${esc(plan.why)}</p>`:''}
+    ${failed&&failed.queue?`<div class="recheck">只做「${esc(failed.title)}」仍未達標，完成 ${failed.queue.completed}／${q} 筆，P95 等待 ${E.fmt(failed.queue.wait95/60,1)} 分鐘。</div>`:''}
+    ${plan.rows.map(row).join('')}
+    ${plan.rows.length?`<p class="muted">維持每小時 ${E.fmt(q)} ${u}${currentOf(t).v.reserve?'、預留 '+E.fmt(currentOf(t).v.reserve)+'% 工時':''}。${t.burst&&t.burst.limit!=null?'P95 上限 '+E.duration(t.burst.limit)+'。':''}${!currentOf(t).v.n?'現有台數暫以 1 台估算。':''}試算達標仍需現場驗證。</p>`:''}
+  </section>`
+}
+function memoryDialog(){
+  const p=project(),t=latest(),{active,log}=M.recall(p)
+  const headline=s=>{
+    const a=E.calculate(s)
+    return [s.kind||'類型待確認',a.q&&E.fmt(a.q)+' '+E.unit(s)+'／時',s.v.n&&s.v.n+' 台',a.c&&E.fmt(a.c)+' 秒／'+E.unit(s)].filter(Boolean).join(' · ')
+  }
+  const decision=e=>`<div class="decision">
+    <div><b>${esc(M.label(e))}</b> <small>第 ${e.index+1} 輪</small><p>${esc(e.reason||'未填原因')}</p></div>
+    <div>${action('editDecision',e.key==='note'?'編輯':'改原因','','plain smallbtn',e.key)}
+    ${action('release',e.key==='note'?'移除':e.key==='minLoad'?'解除下限':'重新納入','','outline smallbtn',e.key)}</div></div>`
+  const prior=log.slice().reverse().map(e=>`<li>第 ${e.index+1} 輪　${esc(e.key==='applied'?'採用試算 · '+headline(p.turns[e.index].s):
+    (e.off?'解除 · ':'記下 · ')+M.label(e)+(e.reason?'　'+e.reason:''))}</li>`).join('')
+  dialog('案件記憶',`<div class="memo">
+    <small>${esc(p.title)} · 本機儲存</small>
+    <details><summary>草稿　${esc(headline(base()))}</summary>${factList(base())}</details>
+    ${t?.trial?`<details><summary>試算　${esc(headline(t.trial))}</summary>${factList(t.trial)}</details>`:''}
+    ${t?.burst?burstNotes(t):''}
+    ${t?.ask?`<p class="muted spaced">下一個待確認條件　${esc(t.ask.text)}</p>`:''}
+    <h3>目前限制與備註</h3>
+    ${Object.values(active).map(decision).join('')||'<p class="muted">可直接說「不加車，因為今年沒有預算」或「裝卸至少 35 秒」。也可以在方案旁按「排除」。</p>'}
+    <div class="row wrap spaced">${action('addDecision','新增限制','Plus','outline smallbtn')}${active.note?'':action('editDecision','現場備註','Pencil','plain smallbtn','note')}</div>
+    ${prior?`<details><summary>決策紀錄 · ${log.length}</summary><ol>${prior}</ol></details>`:''}
+    <p class="muted spaced">重新納入後會依目前條件重算。原因與備註保存在這個瀏覽器，也會隨案件 JSON 匯出。現場備註只用於查閱。</p>
+    <div class="endrow">${action('close','關閉','','plain')}${action('plan','主動設計','Sparkles','solid')}</div></div>`)
+}
+function decisionDialog(options,edit=false){
+  const p=project(),a=M.recall(p).active
+  const key=options[0],note=key==='note'
+  const text=k=>k==='fleet'?'不增加現有設備'+(base().v.n?'（最多 '+base().v.n+' 台）':'（台數待補）'):M.labels[k]
+  dialog(note?'現場備註':edit?'更新排除原因':'記住設計限制',`<form id="decisionForm">
+    ${note?'':edit?`<p>${esc(M.label(a[key]))}</p>`:`<label class="stack">這個案件要排除哪種做法？
+      <select id="scope">${options.map(k=>`<option value="${k}">${esc(text(k))}</option>`).join('')}</select></label>`}
+    <label class="stack spaced">${note?'現場備註':'排除原因（選填）'}<textarea id="reason" maxlength="240" rows="3" placeholder="${note?'例如，週五需和產線核對工時':'例如，客戶不接受改變叫料時間'}" ${note?'required':''}>${esc(a[key]?.reason||'')}</textarea></label>
+    <p class="muted">${note?'僅供本案查閱，更新會取代目前的備註。':'這項限制持續有效，直到在案件記憶中重新納入。'}原因與備註不會自動傳給模型。</p>
+    ${buttons(edit||note?'儲存':'排除並重算')}</form>`)
+  $('#decisionForm').onsubmit=e=>{
+    e.preventDefault()
+    const k=$('#scope')?.value||key
+    if(!options.includes(k))return
+    const reason=$('#reason').value.trim()
+    if(note&&!reason)return toast('請先填寫備註。')
+    const v=edit?a[k]?.value:k==='fleet'?base().v.n:null
+    const item=M.event(k,v??null,reason)
+    close();record(M.planTurn(latest(),note?'儲存現場備註':(edit?'更新原因 · ':'設計限制 · ')+M.label(item),[item],!note))
+  }
+}
+
 function autoView(t){
   if(t.burst)return burstView(t)
   if(t.ranking)return rankView(t)
   if(!t.trial)return ''
-  if(t.goal==='design')return designView(t)
+  if(t.goal==='design')return trialButtons()
   return ['peak','video','space'].includes(t.tool)?trialButtons():scenario(t)
 }
 function burstNotes(t){
@@ -178,6 +253,7 @@ function changePeak(patch,live=false){
   const t=F.tweak(before,patch)
   project().turns[project().cursor]=t
   if(!live){save();render();return}
+  $('#advice').innerHTML=advice(t)
   const card=$('.latest .inlinePeak')
   card.querySelector('output').textContent=t.burst.first+' 筆'
   $('#burstResult').innerHTML=burstTable(t,F.metrics(t))
@@ -198,28 +274,9 @@ function askLine(ask){
   return ask?`<div class="question">${esc(ask.text)}<button class="why" aria-label="為什麼問這個？" data-act="why" data-p="${esc(ask.why)}">${icon('CircleHelp',16)}</button></div>`:''
 }
 function trialButtons(){
-  return `<div class="endrow actions">${action('bookmark','另存方案','Bookmark','plain')}<div class="grow"></div>${action('say','保留原案','','outline','保留原案')}${action('say','套用到草稿','Check','solid','套用到草稿')}</div>`
-}
-function designView(t){
-  const s=t.trial,a=E.calculate(s),d=E.design(s)
-  if(!d)return trialButtons()
-  const first=d.moves[0],u=E.unit(s)
-  const ratio=Math.max(0,Math.min(100,100*Math.min(d.target,a.c)/Math.max(a.c,d.target)))
-  const row=m=>`<button class="option" data-act="strategy" data-p="${m.id}">
-    ${icon(({part:'Timer',fleet:'Layers',demand:'Gauge',cycle:'Target'})[m.id],20)}
-    <span><b>${esc(m.title)}</b><small>${esc(m.detail)}</small></span>
-    <span class="try">試算</span></button>`
-  return `<section class="toolcard design">
-    <div class="toolhead">${icon('Target')}<b>每小時 ${E.fmt(a.q)} ${u} · ${a.n} 台</b><span>${d.fits?'符合平均需求':'改善目標'}</span></div>
-    ${compactCompare(t)}
-    <div class="budget">
-      <div><b>時間上限 ${E.fmt(d.target)} 秒</b><span>目前 ${E.fmt(a.c)} 秒</span></div>
-      <div class="rail ${d.fits?'fits':''}"><span style="width:${ratio}%"></span></div>
-    </div>
-    ${first?row(first):''}
-    ${d.moves.length>1?`<details class="alternatives"><summary>比較其他做法（${d.moves.length-1}）</summary>${d.moves.slice(1).map(row).join('')}</details>`:''}
-    ${trialButtons()}
-    </section>`
+  const conflict=M.violations(state(),latest()?.guard,base()).length
+  const next=conflict?action('memory','檢視限制','Bookmark','outline'):action('say','套用到草稿','Check','solid','套用到草稿')
+  return `<div class="endrow actions">${action('bookmark','另存方案','Bookmark','plain')}<div class="grow"></div>${action('say','保留原案','','outline','保留原案')}${next}</div>`
 }
 function designChips(t){
   const s=currentOf(t), a=E.calculate(s),q=s.v.q, arm=s.kind===E.kinds[1]
@@ -229,11 +286,11 @@ function designChips(t){
     if(t.ask?.key==='load'&&project().example&&!arm&&a.q===26&&a.c===150)
       html+=chip('試試裝卸 40 秒、前 10 分鐘全到','ChartColumn','shortReply','假設上下料 40 秒，訂單都擠在前 10 分鐘。')
     if(t.ask)html+=chip('先跳過','MessageSquare')
-    if(a.min&&a.min!==a.n&&a.min<=1000)html+=chip('比較 '+a.min+' 台','Layers','strategy','fleet')
+    if(!t.ask)html+=chip('主動設計','Sparkles','plan')
     if(!arm)html+=chip('影片計時','Play','video')
     if(!t.ask)html+=chip('試算尖峰','ChartColumn','peak')
   }else if(canPlan&&t.goal!=='finance'){
-    if(a.max<q)html+=chip(arm?'不加設備怎麼辦？':'不加車怎麼辦？','Target','say','維持現有台數，分析改善空間')
+    if(a.max<q)html+=chip('主動設計','Sparkles','plan')
     else html+=chip('試算尖峰','ChartColumn','peak')
   }
   if(project().variants?.length)html+=chip('比較方案','GitBranch','variants')
@@ -272,7 +329,7 @@ function assistant(t,last){
      <div class="lead">${esc(t.lead)}</div>
      <div class="detail">${esc(t.detail)}</div>
      <div class="inquiry" aria-live="polite">${ask}</div>
-     ${recommended}${tool}${volume}${finance}${last?autoView(t):''}
+     ${recommended}${tool}${volume}${finance}${last?`<div id="advice">${advice(t)}</div>`+autoView(t):''}
      ${facts(s,t)}
     </div></div></article>`
 }
@@ -288,7 +345,7 @@ function suggestions(t) {
   if(t.ask?.key==='kind')return E.kinds.map((k,i)=>chip(k,['Truck','Settings2','Combine'][i])).join('')
   if(t.tool==='space')return chip('旋轉視角','Move3D','space')+chip('編輯平面圖','Route','map')
   if(t.tool==='video'&&t.goal!=='design')return designChips(t)+chip('重新計時','Timer','video')
-  if(t.tool==='peak')return chip('調整尖峰','ChartColumn','peak')+(E.calculate(s).n<1000?chip('比較多一台','Layers','say','如果再加一台呢？'):'')
+  if(t.tool==='peak')return chip('調整尖峰','ChartColumn','peak')+(E.calculate(s).n<(t.guard?.fleet??1000)?chip('比較多一台','Layers','say','如果再加一台呢？'):'')
   if(t.trial||t.goal==='design')return designChips(t)
   if(t.tool==='layout')return ''
   if(t.ask){
@@ -301,7 +358,8 @@ function suggestions(t) {
   const example=project().example&&s.kind===E.kinds[0]&&s.v.q===20&&s.v.c===150&&s.v.n===1
   return chip('如果 '+q+' '+E.unit(s)+'呢？','SlidersHorizontal')+
     (example?chip('26 趟，不加車呢？','Target','shortReply','如果變成 26 趟呢？但老闆不想買新車。'):'')+
-    (s.kind===E.kinds[1]?chip('如果用兩台呢？','Combine'):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
+    chip('主動設計','Sparkles','plan')+
+    (s.kind===E.kinds[1]?(t.guard?.fleet==null?chip('如果用兩台呢？','Combine'):chip('案件記憶','Bookmark','memory')):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
     (project().variants?.length?chip('比較方案','GitBranch','variants'):chip('試算回收期','Calculator','finance'))
 }
 function welcome(){
@@ -311,6 +369,9 @@ function welcome(){
 }
 function render() {
   const p=project(), t=latest()
+  const mem=M.recall(p)
+  if(t)t.guard=M.scope(mem.rules,t)
+  $('#memBtn i').hidden=!Object.keys(mem.active).length
   $('#name').textContent=p.title;$('#sample').hidden=!p.example
   document.title=p.title+' · Freeform'
   listProjects()
@@ -337,6 +398,7 @@ function updateScenario(el){
   if(output)output.textContent=E.fmt(val)+' '+E.label(a,k)[1]
   ;[t.lead,t.detail]=E.describe(a,t.goal)
   t.lastField=k
+  if(t.guard?.fleet!=null&&t.detail.includes('按整'))t.detail='依目前限制尋找可行工時。'
   if(t.aiEvidence)delete t.aiEvidence
   t.ask=E.question(a,t.goal)
   if((t.aiModel&&t.note)||t.note?.includes('＝')||t.note?.startsWith('只試算')){
@@ -346,6 +408,8 @@ function updateScenario(el){
   $('.latest .lead').textContent=t.lead;$('.latest .detail').textContent=t.detail
   $('.latest .inquiry').innerHTML=askLine(t.ask)
   $('#suggest').innerHTML=suggestions(t)
+  $('#advice').innerHTML=advice(t)
+  $('#live .actions').outerHTML=trialButtons()
   $('#comparison').innerHTML=(t.goal==='finance'?'':compactCompare(t))+scenarioHead(t.s,a,t.goal)
   $('.latest .facts').outerHTML=facts(a,t)
   trialDirty=true
@@ -379,7 +443,7 @@ function send(text){
   }
   if(res.s.route!==base().route&&!res.trial&&!res.s.plan?.image&&res.s.route!=='自訂路線')res.s.plan=null
   if(!res.trial&&!res.s.plan&&['上側通道','下側通道'].includes(res.s.route))res.s.plan=P.fresh(res.s.route)
-  record(res)
+  record(res,msg)
 }
 const AI=globalThis.FreeformAI
 const mode=$('#mode')
@@ -481,7 +545,7 @@ function settings(info){
   const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，只支援文字，會使用該帳號的額度。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件和待補條件。金額包含在數值中。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。金額包含在數值中。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
     <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
     <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
     <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
@@ -558,9 +622,12 @@ async function submitMessage(text){
   if(busy)return
   const invalid=all('#live [data-field]').find(el=>!el.checkValidity())
   if(invalid&&!/保留原案|取消試算/.test(text)){input.value=text;resizeInput();invalid.reportValidity();return}
+  const decision=!aiImage&&M.command(latest(),text)
+  if(decision?.command)return act(decision.command)
+  if(decision)return record(decision,text)
   const local=F.route(latest(),text,{ai:assist&&!!provider,image:!!aiImage,variants:project().variants})
   if(local?.command)return send(text)
-  if(local)return record(local)
+  if(local)return record(local,text)
   if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
   const selected=project(),last=latest(),snapshot=JSON.stringify(state())
   const ticket={text,selected,image:aiImage,controller:new AbortController()}
@@ -576,7 +643,7 @@ async function submitMessage(text){
     stage('calculating')
     const turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
     ticket.finish()
-    aiTicket=null;busy=false;paintMode();record(turn)
+    aiTicket=null;busy=false;paintMode();record(turn,text)
   }catch(e){
     if(current()){
       cancelAI(true)
@@ -789,7 +856,8 @@ function checkCase(payload){
   if(p.variants!=null&&(!Array.isArray(p.variants)||p.variants.some(v=>!v?.state||typeof v.name!=='string'||v.name.length>56)))throw Error()
   const saved=(p.variants||[]).map(v=>({s:v.state,msg:'',lead:'',detail:''}))
   for(const t of [...p.turns,...saved]){
-    if(t.burst&&!F.validBurst(t.burst))throw Error()
+    if(!M.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
+    delete t.guard
     if(t.ranking&&(!Object.hasOwn(F.titles,t.ranking.by)||!Array.isArray(t.ranking.rows)||
       t.ranking.rows.some(r=>!r||typeof r.name!=='string'||typeof r.issue!=='string'||
         ['max','n','cost','payback'].some(k=>r[k]!=null&&!Number.isFinite(r[k])))))throw Error()
@@ -814,9 +882,12 @@ async function importFile(f) {
 }
 function report() {
   const s=base(),p=project(),[lead,detail]=E.describe(s)
+  const limits=Object.values(M.recall(p).active).filter(x=>x.key!=='note').map(M.label)
+  const body=limits.length&&detail.includes('按整')?'請依目前的設計限制核對產能。':detail
   const content=`<div class="summary"><small>FREEFORM　/　方案草稿</small><h2>${esc(p.title)}</h2>
     <p>${esc(s.kind||'應用待確認')}　·　${s.kind===E.kinds[1]?'固定工站':esc(s.route)}　·　${new Date().toLocaleDateString('zh-TW')}</p>
-    <h3>${esc(lead)}</h3><p>${esc(detail)}</p>
+    <h3>${esc(lead)}</h3><p>${esc(body)}</p>
+    ${limits.length?`<p>設計限制　${esc(limits.join('、'))}</p>`:''}
     ${metrics(s)}
     ${s.plan?P.draw(s.plan,p.images,s.blocked,false,s.route==='繞行待選')+s.plan.pins.map((o,i)=>`<p>${i+1}. ${esc(o.text)}</p>`).join(''):p.example&&s.kind===E.kinds[0]&&s.route==='中央通道'?P.illustration():''}
     ${s.v.cost!=null||s.v.save!=null?'<h3>投資效益</h3><p>'+esc(E.describe(s,'finance').join(''))+'</p>':''}
@@ -972,14 +1043,16 @@ function peakDialog(){
         station:+$('#station').value,stop:+$('#stop').value*60}
       if(!$('#station').checkValidity()||!$('#stop').checkValidity())throw Error('請核對工站與停機欄位。')
       const r=E.queue(s,opts)
-      const otherN=a.n<1000?a.n+1:a.n-1
-      const other=E.queue(E.patch(s,{n:otherN}),opts)
+      const cap=latest()?.guard?.fleet??1000
+      const otherN=a.n<cap?a.n+1:null
+      const other=otherN?E.queue(E.patch(s,{n:otherN}),opts):null
       const desc=(opts.arrivals?'依指定的 '+q+' 筆到單時間':mode==='peak'?'前 '+minutes+' 分鐘 '+k+' 筆，其餘分布於後 '+(60-minutes)+' 分鐘':'每小時均勻到單')+'，工站占用 '+opts.station+' 秒，同步停機 '+E.fmt(opts.stop/60)+' 分鐘。'
       const lead=a.n+' 台能在時限內完成 '+r.completed+'／'+q+' '+u+'。'
-      const detail='最多排隊 '+r.maxQueue+' 筆，95% 訂單等待不超過 '+E.fmt(r.wait95/60,1)+' 分鐘。改用 '+otherN+' 台時，能完成 '+other.completed+' '+u+'，95% 等待時間為 '+E.fmt(other.wait95/60,1)+' 分鐘。'
+      const detail='最多排隊 '+r.maxQueue+' 筆，95% 訂單等待不超過 '+E.fmt(r.wait95/60,1)+' 分鐘。'+(other?'改用 '+otherN+' 台時，能完成 '+other.completed+' '+u+'，95% 等待時間為 '+E.fmt(other.wait95/60,1)+' 分鐘。':'')
       result={note:desc,lead,detail,peak:opts}
-      const data=[['時限內完成',r.completed,other.completed,' '+u],['尚未完成',r.pending,other.pending,' '+u],['最多排隊',r.maxQueue,other.maxQueue,' 筆'],['P95 等待',r.wait95/60,other.wait95/60,' 分'],['超時',r.overrun/60,other.overrun/60,' 分']]
-      $('#peakData').innerHTML=`<table><thead><tr><th>試算</th><th>${a.n} 台</th><th>${otherN} 台</th></tr></thead><tbody>${data.map(([label,left,right,unit])=>`<tr><td>${label}</td><td>${E.fmt(left,1)}${unit}</td><td>${E.fmt(right,1)}${unit}</td></tr>`).join('')}</tbody></table>`
+      const data=[['時限內完成','completed',' '+u],['尚未完成','pending',' '+u],['最多排隊','maxQueue',' 筆'],['P95 等待','wait95',' 分',60],['超時','overrun',' 分',60]]
+      const rows=[r,other].filter(Boolean)
+      $('#peakData').innerHTML=`<table><thead><tr><th>試算</th><th>${a.n} 台</th>${other?`<th>${otherN} 台</th>`:''}</tr></thead><tbody>${data.map(([label,key,unit,divisor=1])=>`<tr><td>${label}</td>${rows.map(x=>`<td>${E.fmt(x[key]/divisor,1)}${unit}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     }catch(e){result=null;$('#peakData').textContent=e.message}
     $('#recordPeak').disabled=!result
   }
@@ -1019,7 +1092,7 @@ function rankDialog(){
     <p class="muted">只比較已儲存的方案，未計交會和排隊。金額沿用原方案，請核對是否適用於目前需求。</p>
     <div class="endrow">${action('variants','方案比較','GitBranch','outline')}${action('close','關閉','','solid')}</div>`)
   function rank(){
-    const goal=$('#objective').value,ordered=E.rankVariants(s,v,goal)
+    const goal=$('#objective').value,ordered=M.rank(s,v,goal,M.recall(p).rules)
     $('#ranking').innerHTML=ordered.map((r,i)=>{
       const x=r.metrics
       const text=r.issue||x.n+' 台 · 每小時上限 '+E.fmt(x.max)+' '+E.unit(s)+(x.cost!=null?' · '+E.fmt(x.cost)+' 元':'')+(x.payback?' · '+E.fmt(x.payback,1)+' 個月':'')
@@ -1079,6 +1152,7 @@ function help(){
     <h3>從一句話開始</h3><p>「客戶要自走車每小時 20 趟，會議說一趟 150 秒。」可以直接補數字，也能在案件資料裡改來源。</p>
     <h3>試算或修改</h3><p>「如果 26 趟呢？」先比較，不會改動草稿。本機模式下，「客戶確認改成 26 趟」會直接更新。可以按上一步還原。</p>
     <h3>接續試算</h3><p>「再多六趟」會加在目前情境上。「客戶確認再多六趟」則從草稿增量。指定另一個總量時請說「改成 26 趟」。</p>
+    <h3>案件記憶與主動設計</h3><p>說「不加車，因為預算已用完」或「裝卸至少 35 秒」。遇到產能或排隊瓶頸，會依限制比較可試的做法。按「排除」可記下理由。從上方書籤查看記憶或重新納入，也能用上一步復原。主動設計不會自動修改草稿。</p>
     <h3>反向設計</h3><p>試試「如果多 6 趟，但我不想多買一台車」。回答「上下料 40 秒」就能查看該段的目標。這些時間是待驗證的試算，按套用才會改草稿。</p>
     <h3>用圖面補距離</h3><p>按迴紋針加入 JPG、PNG 或 WebP。在圖上點兩個位置定比例，拖動 A、B，再加上轉折。系統不會自動辨識設備。</p>
     <h3>估算方式</h3><p>優先用實測總時間，否則以兩倍單程距離除以車速，加上裝卸和等待。每台可跑完整趟數向下取整，再算最低台數。使用率依完整一小時估計。</p>
@@ -1123,6 +1197,26 @@ function act(id,param=''){
     case 'redo':history(1);break
     case 'close':close();break
     case 'help':help();break
+    case 'memory':memoryDialog();break
+    case 'plan':close();record(M.planTurn(latest(),'幫我出幾個方案'));break
+    case 'tryPlan':{
+      const next=M.pick(latest(),param)
+      if(next)record(next)
+      break
+    }
+    case 'addDecision':decisionDialog(['fleet','load','wait','level','cycle']);break
+    case 'editDecision':if(param==='note'||M.recall(p).active[param])decisionDialog([param],true);break
+    case 'exclude':{
+      const row=M.propose(latest()).rows.find(x=>x.id===param)
+      if(row?.keys.length)decisionDialog(row.keys)
+      break
+    }
+    case 'release':{
+      const old=M.recall(p).active[param]
+      if(!old)break
+      close();record(M.planTurn(latest(),param==='note'?'移除現場備註':'解除「'+M.label(old)+'」',[M.event(param,null,'',true)],param!=='note'))
+      break
+    }
     case 'why':toast(param);break
     case 'say':send(param);break
     case 'shortReply':if(!busy&&!aiImage)submitMessage(param);else if(aiImage)toast('請先送出或移除附圖。');break
@@ -1138,11 +1232,6 @@ function act(id,param=''){
     case 'peak':peakDialog();break
     case 'bookmark':bookmark();break
     case 'variants':variants();break
-    case 'strategy':{
-      const next=E.tryDesign(latest(),param)
-      if(next)record(next)
-      break
-    }
     case 'data':dataDialog();break
     case 'finance':dataDialog(true);break
     case 'map':planDialog();break
@@ -1155,7 +1244,7 @@ function act(id,param=''){
     case 'print':close();window.print();break
   }
 }
-$('#tools').innerHTML=[['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
+$('#tools').innerHTML=[['plan','主動設計','Sparkles'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
 document.addEventListener('click',e=>{
   if(!e.target.closest('#tools,[data-act="tools"]'))toggleTools(false)
   const b=e.target.closest('button[data-act]')

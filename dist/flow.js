@@ -1,7 +1,7 @@
 /* Conversation policy. Model output may propose edits or a tool name, never an executable action.
  * All queue inputs come from the visible text, explicit controls and the current case.
  */
-(function(root,E,AI){
+(function(root,E,AI,M){
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const prompt=(key,text,why)=>({key,text,why})
@@ -80,8 +80,9 @@
   function options(t){
     const s=current(t),a=E.calculate(s),d=E.design(s)
     const move=d?.moves.find(m=>m.id==='part')||d?.moves.find(m=>m.id==='cycle')
-    const improve=move&&E.tryDesign(t,move.id)?.trial
-    const extra=a.n<1000?E.patch(s,{n:a.n+1},'試算採用'):null
+    let improve=move&&E.tryDesign(t,move.id)?.trial
+    if(!M.allowed(s,improve,t.guard)||move?.id==='cycle'&&(t.guard?.load||t.guard?.wait))improve=null
+    const extra=a.n<1000&&(t.guard?.fleet==null||a.n<t.guard.fleet)?E.patch(s,{n:a.n+1},'試算採用'):null
     if(extra)extra.src.n='情境假設'
     return {improve,extra,move}
   }
@@ -179,7 +180,7 @@
       t.lead='先確認各方案的共同需求。';t.ask=E.question(s)
       return t
     }
-    const rows=E.rankVariants(s,variants,by).map(({name,metrics:m,issue})=>({
+    const rows=M.rank(s,variants,by,t.guard).map(({name,metrics:m,issue})=>({
       name,max:m.max,n:m.n,payback:m.payback,cost:m.cost,issue
     }))
     const winner=rows.find(x=>!x.issue)
@@ -336,8 +337,17 @@
       return out
     }finally{reader.releaseLock()}
   }
-  const api={route,afterAI,readResponse,metrics,validBurst,tweak,select,ranking,titles}
+  // Apply decisions once, after either local parsing or model validation.
+  // Then recompute any derived comparison with the new constraints in force.
+  function finalize(project,turn,input=''){
+    const t=M.prepare(project,turn,input)
+    if(t.ranking)return ranking(t,project.variants,t.ranking.by)
+    if(t.burst&&!delivery.test(normalize(t.msg)))return tweak(t,{})
+    return t
+  }
+  const api={finalize,route,afterAI,readResponse,metrics,validBurst,tweak,select,ranking,titles}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformFlow=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
-  typeof module==='object'&&module.exports?require('./assist.js'):globalThis.FreeformAI)
+  typeof module==='object'&&module.exports?require('./assist.js'):globalThis.FreeformAI,
+  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor)

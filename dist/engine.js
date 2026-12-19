@@ -335,7 +335,11 @@
     const m=d?.moves.find(x=>x.id===id)
     if(!m)return null
     const included=m.kind?Object.keys(m.values).filter(k=>k!=='c'):[]
-    const next=patch(current,m.values,'試算採用',{included})
+    const values={...m.values},sources={}
+    if(m.kind&&values.c!=null)for(const k of current.included||[])if(!included.includes(k)){
+      values[k]=current.v[k];sources[k]=current.src[k];included.push(k)
+    }
+    const next=patch(current,values,sources,{included})
     for(const k of Object.keys(m.values))next.src[k]='情境假設'
     return makeTurn(t.s,m.title,{trial:next,tool:'scenario',note:'只試算，尚未修改草稿。'+m.detail})
   }

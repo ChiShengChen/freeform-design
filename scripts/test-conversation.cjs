@@ -5,6 +5,7 @@ const {once}=require('node:events')
 const {server}=require('./serve.cjs')
 const {codexConfig}=require('./codex.cjs')
 const F=require('../dist/flow')
+const M=require('../dist/advisor')
 const E=require('../dist/engine')
 const AI=require('../dist/assist')
 async function main(){
@@ -15,7 +16,7 @@ async function main(){
   const origin='http://127.0.0.1:'+app.address().port
   const ask=async(text,expectLocal)=>{
     const prev=project.turns.at(-1),start=performance.now(),stages=[]
-    let t=F.route(prev,text,{ai:true})
+    let t=M.command(prev,text)||F.route(prev,text,{ai:true})
     assert.equal(!!t,expectLocal,'routing')
     if(!t){
       const response=await fetch(origin+'/api/assist',{
@@ -26,6 +27,7 @@ async function main(){
       assert.ok(stages.includes('started')&&stages.includes('checking'),'progress')
       t=F.afterAI(prev,text,result,cfg.model)
     }
+    t=F.finalize(project,t,text)
     assert.deepEqual(t.s,initial,'draft')
     E.push(project,t)
     console.log(JSON.stringify({text,via:expectLocal?'local':cfg.model,stages,
@@ -47,6 +49,8 @@ async function main(){
     assert.equal((m.right.wait95/60).toFixed(1),'46.1','p95')
     const c=await ask('5 分鐘',true)
     assert.equal(F.metrics(c).right.passes,false,'deadline')
+    assert.deepEqual(c.guard,{fleet:1},'fleet_limit')
+    assert.deepEqual(M.propose(c).rows.map(r=>r.id),['load-even'],'combined_proposal')
     E.push(project,E.respond(c,'保留原案'))
     assert.equal((await ask('如果 26 趟呢？',true)).trial.v.q,26,'fast_trial')
     assert.equal((await ask('再少兩趟',true)).trial.v.q,24,'fast_delta')

@@ -1,5 +1,5 @@
 // The browser and both servers use this contract. No storage, credentials or I/O here.
-;(function (root, E) {
+;(function (root, E, M) {
   'use strict'
   const keys = Object.keys(E.fields)
   const goals = ['capacity','design','finance','discuss']
@@ -33,7 +33,14 @@
   }
   function context(input={}) {
     const c=object(input)?input:{}
+    // Only the effective numerical/boolean guardrails cross the model boundary.
+    // Decisions, private notes, their reasons, dates and case names stay local.
+    const memory={}
+    for(const k of ['load','wait','cycle','level'])if(c.memory?.[k]===true)memory[k]=true
+    if(c.memory?.fleet===0||E.valid('n',c.memory?.fleet))memory.fleet=c.memory.fleet
+    if(E.valid('load',c.memory?.minLoad))memory.minLoad=c.memory.minLoad
     return {
+      ...(Object.keys(memory).length?{memory}:{}),
       draft:snapshot(c.draft || c), trial:c.trial?snapshot(c.trial):null,
       goal:has(goals,c.goal)?c.goal:'capacity',
       pending:has([...keys,'kind','first','limit'],c.pending)?c.pending:'',
@@ -51,10 +58,10 @@
   }
   function packet(project,text,withHistory=true) {
     const index=project.cursor,last=project.turns[index]
-    const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).map(t=>({
+    const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).filter(t=>!t.decisions?.length).map(t=>({
       user:t.msg,reply:[t.aiText,t.lead,t.detail,t.ask?.text].filter(Boolean).join(' ')
     })):[]
-    return {text,context:context({draft:last?.s,trial:last?.trial,goal:last?.goal,burst:last?.burst,
+    return {text,context:context({memory:M.recall(project).rules,draft:last?.s,trial:last?.trial,goal:last?.goal,burst:last?.burst,
       pending:last?.ask?.key||last?.pendingField,lastField:last?.lastField,history})}
   }
   function contradicts(field,op,value,quote) {
@@ -179,4 +186,5 @@
   const api={schema,context,packet,proposal,turn,localAction}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformAI=api
-})(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform)
+})(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
+  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor)
