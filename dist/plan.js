@@ -114,7 +114,64 @@
     p.pins.forEach(({xy:[x,y]},i)=>{path+=`<circle cx="${x}" cy="${y}" r="16" fill="#bb531d" stroke="white" stroke-width="3"/><text x="${x}" y="${y+6}" font-size="18" text-anchor="middle" fill="white">${i+1}</text>`})
     return `<svg class="plan ${editable?'editable':''}" role="img" viewBox="0 0 800 ${h}" aria-label="A 到 B 路線圖">${grid}${path}</svg>`
   }
-  const api={distance,length,route,fresh,measured,blocked,check,illustration,draw}
+  // Orthographic projection of the 2D route and illustrative volumes, never
+  // an engineering model. No collision check is inferred from this projection.
+  function space(p,images={},closed=false,angle=-25,tilt=41){
+    if(!check(p)||![angle,tilt].every(Number.isFinite))throw Error('無法讀取圖面。')
+    const theta=angle*Math.PI/180,phi=tilt*Math.PI/180
+    const co=Math.cos(theta),si=Math.sin(theta),h=Math.sin(phi),z=Math.cos(phi)
+    const depth=(x,y)=>x*si+y*co
+    const xy=(x,y,t=0)=>[x*co-y*si,depth(x,y)*h-t*z]
+    const corners=[[0,0],[800,0],[800,p.height],[0,p.height]]
+    const a=corners.map(([x,y])=>xy(x,y)),xs=a.map(x=>x[0]),ys=a.map(x=>x[1])
+    const left=Math.min(...xs)-64,top=Math.min(...ys)-148,w=Math.max(...xs)-left+64,height=Math.max(...ys)-top+74
+    const poly=(points,col,edge='#123a3225')=>`<polygon points="${points.map(pt).join(' ')}" fill="${col}" stroke="${edge}" stroke-width="1.5"/>`
+    let svg=`<svg viewBox="${left} ${top} ${w} ${height}" role="img" aria-label="A 站到 B 站的立體配置草圖">${poly(a,'#dcebe6')}<g transform="matrix(${co} ${si*h} ${-si} ${co*h} 0 0)">`
+    if(p.image&&Object.hasOwn(images,p.image))svg+=`<image x="0" y="0" width="800" height="${p.height}" href="${images[p.image]}"/>`
+    else{
+      for(let x=0;x<=800;x+=40)svg+=`<path d="M${x} 0v${p.height}" stroke="#bfd8cd"/>`
+      for(let y=0;y<=p.height;y+=40)svg+=`<path d="M0 ${y}h800" stroke="#bfd8cd"/>`
+      if(closed)svg+='<rect x="304" y="148" width="192" height="64" rx="5" stroke="#b0522e" stroke-width="3" stroke-dasharray="9 4" fill="#fac4a2"/>'
+    }
+    svg+=`<polyline points="${p.points.map(pt).join(' ')}" stroke="#fff" stroke-width="20" fill="none"/><polyline points="${p.points.map(pt).join(' ')}" stroke="#007753" stroke-width="10" fill="none" stroke-dasharray="17 6"/></g>`
+    const boxes=[]
+    function block(x,y,w,d,b,t,cols){
+      const rect=[[x,y],[x+w,y],[x+w,y+d],[x,y+d]]
+      const face=i=>[rect[i],rect[(i+1)%4]]
+      let sides=''
+      for(let i=0;i<4;i++){
+        const [l,r]=face(i)
+        if(depth(...l)+depth(...r)<2*depth(x+w/2,y+d/2))continue
+        sides+=poly([xy(...l,b),xy(...r,b),xy(...r,t),xy(...l,t)],cols[1+i%2])
+      }
+      boxes.push([depth(x+w/2,y+d/2),b,sides+poly(rect.map(([x,y])=>xy(x,y,t)),cols[0])])
+    }
+    if(!p.image)for(const y of [88,225])for(let i=0;i<6;i++){
+      const x=230+58*i
+      block(x,y,50,47,0,40,['#d9e9e4','#7fac9e','#65968a'])
+      block(x+6,y+4,36,36,40,56,['#fff0cf','#f0c68e','#d6a66e'])
+    }
+    let labels=''
+    for(const [i,[x,y]] of [p.points[0],p.points.at(-1)].entries()){
+      block(x-27,y-22,54,44,0,24,['#74ae99','#15765f','#0d5b49'])
+      block(x-16,y-14,32,28,24,47,['#f8d09b','#e5ac60','#c98c44'])
+      const [u,v]=xy(x,y,47)
+      labels+=`<g transform="translate(${u} ${v-36})"><path d="M0 0v36" stroke="#104736" stroke-width="2"/><circle r="20" fill="#075742" stroke="white" stroke-width="3"/><text y="7" text-anchor="middle" font-size="21" fill="white">${i?'B':'A'}</text></g>`
+    }
+    return svg+boxes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(v=>v[2]).join('')+labels+'</svg>'
+  }
+  function moveStation(p,station,dir,meters,closed=false){
+    if(!p?.scale)throw Error('請先在平面圖上點兩點定比例，才能按公尺移動。')
+    if(!['A','B'].includes(station)||!['左','右','上','下'].includes(dir)||!Number.isFinite(meters)||meters<=0)throw Error('請說明要移動 A 站或 B 站、方向與公尺數。')
+    const plan=JSON.parse(JSON.stringify(p))
+    const point=station==='A'?plan.points[0]:plan.points.at(-1)
+    point['左右'.includes(dir)?0:1]+=('左上'.includes(dir)?-1:1)*meters/p.scale
+    if(!check(plan)||length(plan.points)<1)throw Error('移動後超出圖面，或路線太短。請縮小距離。')
+    if(closed&&blocked(plan))throw Error('移動後會穿越中央封閉區。請先調整轉折點。')
+    return plan
+  }
+
+  const api={space,moveStation,distance,length,route,fresh,measured,blocked,check,illustration,draw}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.Plan=api
 })(globalThis)

@@ -46,7 +46,7 @@ function server(cfg=null,request=fetch){
   return http.createServer(async(req,res)=>{
     const reply=(code,body='',type='text/plain')=>{
       res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
-        'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
+        'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
       res.end(body)
     }
     if(!['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(req.headers.host))return reply(403)

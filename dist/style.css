@@ -245,3 +245,45 @@ dialog .error{color:#a73f2a;padding:8px 0}
 }
 #message{overflow-y:auto;scrollbar-width:thin}
 #fields>.number{margin:12px 0}
+.menu{max-height:60dvh;overflow-y:auto}
+.design .toolhead{padding:0 0 9px}
+.budget{background:var(--sub);border-radius:11px;padding:14px 16px 17px;margin:2px 0 8px}
+.budget>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:.9rem;color:#43594e}
+.budget b{color:var(--green)}
+.rail{height:9px;background:#f9c189;margin:10px 0 2px;border-radius:9px;position:relative}
+.rail.fits{background:#daebe6}
+.rail span{background:var(--green);border-radius:9px;display:block;height:100%;position:relative}
+.rail span:after{background:#fff;position:absolute;right:0;top:50%;width:9px;height:9px;border-radius:50%;border:3px solid var(--green);content:"";transform:translate(30%,-50%)}
+.option{width:100%;text-align:left;gap:14px;align-items:center;padding:11px 8px;justify-content:flex-start;white-space:normal}
+.option>.symbol{color:var(--green)}
+.option small{display:block;font-size:.9rem;line-height:1.55;font-weight:400;margin-top:3px;color:#51665d}
+.try{color:var(--green);margin-left:auto;white-space:nowrap;font-weight:600}
+.alternatives summary,.explain summary{font-size:.9rem;color:var(--green);padding:8px;cursor:pointer}
+.actions{padding-top:10px;border-top:1px solid var(--line);margin-top:9px}
+.peak-inputs{display:grid;margin:16px 0}
+.explain p{color:var(--soft);font-size:.9rem}
+.compare .diff{background:#f2faf6}
+.compare td{overflow-wrap:anywhere}
+#peakData{margin:14px 0}
+#peakData:only-child{color:var(--green)}
+#stamps textarea{resize:vertical}
+@media(max-width:640px){
+  .actions{gap:5px;justify-content:flex-start}
+  .actions button{padding:0 8px;gap:5px;font-size:.85rem}
+  .actions .grow,.actions .symbol,.option>.symbol{display:none}
+  .budget{padding:11px 10px}
+  .budget>div:first-child{font-size:.84rem}
+  .option{padding:10px 5px;gap:7px}
+  .compare td,.compare th{padding:7px 3px}
+}
+
+#clip{max-width:100%;margin:9px 0}
+#review{width:100%;max-height:34dvh;background:#172823;display:block;border-radius:12px}
+.stamp{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:9px;margin:8px 0}
+.stamp input{width:100%}
+#timing .row small{flex:1;min-width:148px}
+#timing input[type=checkbox]{width:18px;height:18px;accent-color:var(--green)}
+#space,.spatial{border-radius:14px;background:radial-gradient(#fff,#ebf4f0);overflow:hidden}
+#space svg,.spatial svg{width:100%;max-height:48dvh}
+.spatial svg{max-height:310px}
+#ranking .option{border-bottom:1px solid var(--line)}
