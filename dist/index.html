@@ -42,7 +42,7 @@
     <div id="suggest"></div>
     <form id="compose">
      <div class="row waitRow" id="waiting" hidden role="status">
-      <span data-i="LoaderCircle"></span><b>AI 正在讀取</b><span id="pendingText"></span>
+      <span data-i="LoaderCircle"></span><b id="progressText">送出需求</b><span id="pendingText"></span><time id="elapsed" aria-hidden="true"></time>
       <button type="button" data-act="cancelAI" class="outline">停止</button>
      </div>
      <div class="row waitRow" id="pendingImage" hidden>
@@ -75,6 +75,7 @@
 <script src="icons.js"></script>
 <script src="engine.js"></script>
 <script src="assist.js"></script>
+<script src="flow.js"></script>
 <script src="plan.js"></script>
 <script src="app.js"></script>
 </body>

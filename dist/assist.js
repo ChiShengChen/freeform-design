@@ -36,7 +36,13 @@
     return {
       draft:snapshot(c.draft || c), trial:c.trial?snapshot(c.trial):null,
       goal:has(goals,c.goal)?c.goal:'capacity',
-      pending:has([...keys,'kind'],c.pending)?c.pending:'',
+      pending:has([...keys,'kind','first','limit'],c.pending)?c.pending:'',
+      ...(Number.isInteger(c.burst?.window)&&c.burst.window>=60&&c.burst.window<3600?{
+        burst:{window:c.burst.window,
+          first:Number.isInteger(c.burst.first)&&c.burst.first>=0&&c.burst.first<=5000?c.burst.first:null,
+          even:c.burst.even===true,
+          limit:Number.isFinite(c.burst.limit)&&c.burst.limit>=0&&c.burst.limit<=86400?c.burst.limit:null}
+      }:{}),
       lastField:has(keys,c.lastField)?c.lastField:'',
       history:(Array.isArray(c.history)?c.history:[]).slice(-4).map(t=>({
         user:limit(t?.user,300),reply:limit(t?.reply,360)
@@ -48,7 +54,7 @@
     const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).map(t=>({
       user:t.msg,reply:[t.aiText,t.lead,t.detail,t.ask?.text].filter(Boolean).join(' ')
     })):[]
-    return {text,context:context({draft:last?.s,trial:last?.trial,goal:last?.goal,
+    return {text,context:context({draft:last?.s,trial:last?.trial,goal:last?.goal,burst:last?.burst,
       pending:last?.ask?.key||last?.pendingField,lastField:last?.lastField,history})}
   }
   function contradicts(field,op,value,quote) {

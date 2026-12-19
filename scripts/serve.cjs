@@ -27,12 +27,27 @@ function server(cfg=null,request=fetch) {
       }
       const web=new Request('http://'+host+req.url,{method:req.method,headers:req.headers,signal:abort.signal,
         ...(req.method==='POST'?{body:Buffer.concat(parts)}:{})})
-      const result=await gateway.handle(web,{cfg,request,readAsset})
+      // Reject invalid requests before switching the response to streamed CLI progress.
+      const stream=cfg?.mode==='codex'&&req.headers.accept==='application/x-ndjson'
+      const write=value=>res.write(JSON.stringify(value)+'\n')
+      const onStage=stream?phase=>{
+        if(res.destroyed||!['started','thinking','checking'].includes(phase))return
+        if(!res.headersSent)res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8',
+          'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+        write({phase})
+      }:undefined
+      const result=await gateway.handle(web,{cfg,request,readAsset,onStage})
+      if(res.destroyed)return
+      if(res.headersSent){
+        const body=await result.json()
+        write(result.ok?{result:body}:{error:body.error})
+        return res.end()
+      }
       res.writeHead(result.status,Object.fromEntries(result.headers))
       res.end(Buffer.from(await result.arrayBuffer()))
     }catch{
-      if(!res.headersSent)res.writeHead(400)
-      res.end()
+      if(!res.headersSent)res.writeHead(400).end()
+      else if(!res.writableEnded)res.end('{"error":"unavailable"}\n')
     }
   })
 }

@@ -12,10 +12,10 @@ function environment(env) {
   return Object.fromEntries(Object.entries(env).filter(([name])=>allowed.test(name)))
 }
 
-function run({cwd,args,env,prompt,signal}) {
+function run({cwd,args,env,prompt,signal,onStage}) {
   return new Promise((resolve,reject)=>{
     if(signal.aborted)return reject(issue('cancelled'))
-    const child=spawn('codex',args,{cwd,env,shell:false,windowsHide:true,stdio:['pipe','ignore','pipe']})
+    const child=spawn('codex',args,{cwd,env,shell:false,windowsHide:true,stdio:['pipe',onStage?'pipe':'ignore','pipe']})
     let timer,diagnostic='',failure=null
     // Wait for close before deleting the per-turn directory, even during cancellation.
     const stop=()=>{
@@ -24,6 +24,22 @@ function run({cwd,args,env,prompt,signal}) {
       timer.unref()
     }
     signal.addEventListener('abort',stop,{once:true})
+    // Only forward lifecycle names. CLI events may contain private text or tool output.
+    if(onStage){
+      child.once('spawn',()=>onStage('started'))
+      let pending='',seen=false
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data',chunk=>{
+        const lines=(pending+chunk).split('\n')
+        pending=lines.pop().slice(-8192)
+        for(const line of lines){
+          if(seen||line.length>8192)continue
+          try{
+            if(JSON.parse(line).type==='turn.started'){seen=true;onStage('thinking')}
+          }catch{}
+        }
+      })
+    }
     child.stderr.setEncoding('utf8')
     child.stderr.on('data',s=>{diagnostic=(diagnostic+s).slice(-4096)})
     child.on('error',e=>{failure=e.code==='ENOENT'?'cli_missing':'cli_failed'})
@@ -33,6 +49,7 @@ function run({cwd,args,env,prompt,signal}) {
       clearTimeout(timer)
       if(signal.aborted)return reject(issue('cancelled'))
       if(code===0&&!failure)return resolve()
+      if(!failure&&/read-only file system|os error 30/i.test(diagnostic))failure='cli_readonly'
       if(!failure&&/not logged in|codex login|unauthorized|sign in required/i.test(diagnostic))failure='cli_login'
       if(!failure&&/rate limit|usage limit|quota exceeded/i.test(diagnostic))failure='rate_limit'
       reject(issue(failure||'cli_failed'))
@@ -46,7 +63,7 @@ function codexConfig(env=process.env,execute=run) {
   const childEnv=environment(env)
   return {
     mode:'codex',origin:'Codex CLI · OpenAI 雲端',model:model||'Codex CLI 預設模型',vision:false,
-    async invoke({instructions,input,schema},signal) {
+    async invoke({instructions,input,schema},signal,onStage) {
       if(signal.aborted)throw issue('cancelled')
       const cwd=await fs.mkdtemp(path.join(os.tmpdir(),'freeform-codex-'))
       try{
@@ -54,15 +71,17 @@ function codexConfig(env=process.env,execute=run) {
         await fs.writeFile(contract,JSON.stringify(schema),{flag:'wx',mode:0o600})
         // Empty working directory, no project instructions or shell, no user-defined
         // connectors. The prompt is data on stdin, never a command or option.
-        const args=['--no-daemon','exec','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-user-config',
+        const args=['--no-daemon','exec',...(onStage?['--json']:[]),'--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-user-config',
           ...['shell_tool','multi_agent','apps','hooks','plugins','browser_use','computer_use','image_generation'].flatMap(k=>['--disable',k]),
+          // Store temporary database and log files in the short-lived turn directory.
+          '-c','sqlite_home='+JSON.stringify(cwd),'-c','log_dir='+JSON.stringify(cwd),
           '-c','web_search="disabled"','-c','project_doc_max_bytes=0','--color','never',
           ...(model?['--model',model]:[]),'--output-schema',contract,'--output-last-message',output,'-']
         const prompt=[
           'This is a standalone text inference request. Use no tools or external context. Answer strictly in the specified JSON schema.',
           instructions,input
         ].join('\n')
-        await execute({cwd,args,env:childEnv,prompt,signal})
+        await execute({cwd,args,env:childEnv,prompt,signal,onStage})
         if(signal.aborted)throw issue('cancelled')
         const file=await fs.lstat(output).catch(()=>null)
         if(!file?.isFile()||file.size>48000||!file.size)throw issue('invalid_response')

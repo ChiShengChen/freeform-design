@@ -331,3 +331,66 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
  #compose button[data-act=tools] span:last-child{display:none}
 }
 .aiSource{margin:4px 0 9px;border-left:3px solid #8bcdb4;padding:6px 12px;color:#455a52;font-size:.92rem;line-height:1.8;overflow-wrap:anywhere}
+
+/* Inline tools share the scale across both scenarios. */
+.miniPlot{display:grid;gap:7px;padding:6px 0 14px}
+.miniPlot>div{display:grid;grid-template-columns:112px 1fr 65px;gap:12px;align-items:center;font-size:.85rem}
+.miniPlot>div>span{color:#53675c}
+.miniPlot b{text-align:right}
+.bar{height:7px;background:#eaf1ee;border-radius:6px;position:relative}
+.bar i{display:block;height:100%;border-radius:6px;background:#0e8966}
+.bar em{width:2px;height:13px;position:absolute;top:-3px;background:#995b21;border-radius:2px}
+.miniPlot>div:first-child i,.burstTable td:nth-child(2) .bar i{background:#829e95}
+.deficit{color:#a34e12}
+.inlinePeak .toolhead,.inlineRank .toolhead{gap:7px;padding:0 0 10px}
+.switches{display:flex;gap:2px;padding:3px;border-radius:10px;background:#eff4f2}
+.switches button{background:none;min-height:30px;padding:3px 11px;border-radius:8px;color:#476259;font-size:.82rem}
+.switches button[aria-pressed=true]{background:white;color:#086b50;box-shadow:0 1px 4px #103d2a1a;font-weight:650}
+.burstControl{display:flex;gap:16px;background:#f3f8f5;padding:12px;border-radius:10px;align-items:center;color:#324d42;font-size:.88rem}
+.burstControl input{flex:1;width:0;min-width:45px;margin:0;accent-color:var(--green)}
+.burstControl output{font-weight:650;color:var(--deep);min-width:48px;text-align:right}
+.burstTable{font-size:.89rem;table-layout:fixed;margin:7px 0}
+.burstTable td,.burstTable th{padding:7px 8px}
+.burstTable td:first-child,.burstTable th:first-child{width:31%;white-space:normal}
+.burstTable tr:last-child td{padding-bottom:12px}
+.burstTable th:last-child,.burstTable td:last-child{background:#f3faf7;color:var(--deep)}
+.burstTable .bar{max-width:180px;margin:7px 0 0 auto;height:6px}
+.targetNote{display:flex;align-items:center;gap:6px;color:var(--deep);font-size:.86rem;padding:4px 0}
+.targetNote svg{flex-shrink:0}
+.peakActions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;padding:6px 0 0}
+.peakActions .plain{padding-left:1px}
+.peakDraft{border-top:1px solid var(--line);margin-top:12px;padding-top:9px}
+.peakDraft summary{font-size:.86rem;color:var(--green);cursor:pointer}
+.peakDraft .muted{padding-top:8px}
+.inlineRank select{font-size:.86rem;width:auto}
+.inlineRank ol{margin:0;padding:0;list-style:none}
+.inlineRank li{display:flex;gap:10px;align-items:center;padding:10px;border-bottom:1px solid #e7efeb;font-size:.92rem}
+.inlineRank li:first-child:not(.excluded){background:#f1f9f5;border-radius:8px;color:var(--deep)}
+.inlineRank li span{width:22px;color:var(--soft)}
+.inlineRank li b{margin-left:auto;white-space:nowrap}
+.inlineRank .excluded{color:var(--soft)}
+#elapsed{flex-shrink:0;font-size:.8rem;color:#4e625a}
+.progressLine,.dots{display:flex;align-items:center;gap:10px}
+.progressLine{color:var(--green);margin:6px 0}
+.dots{gap:4px}
+.dots i{width:5px;height:5px;border-radius:50%;background:var(--green)}
+@media(prefers-reduced-motion:no-preference){
+ .dots i{animation:breathe 1.2s ease-in-out infinite alternate}
+ .dots i:nth-child(2){animation-delay:.2s}
+ .dots i:nth-child(3){animation-delay:.4s}
+ .assistant.latest .toolcard{animation:reveal .22s .09s ease backwards}
+ .assistant.latest .lead{animation:reveal .18s ease backwards}
+ @keyframes breathe{from{opacity:.25}to{opacity:1;transform:translateY(-3px)}}
+ @keyframes reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(max-width:640px){
+ .miniPlot>div{grid-template-columns:96px 1fr 59px;gap:7px;font-size:.8rem}
+ .burstControl{padding:8px;gap:9px;font-size:.81rem}
+ .burstControl output{min-width:38px}
+ .burstTable td,.burstTable th{padding:6px 4px;font-size:.8rem;white-space:normal}
+ .switches button{padding:2px 7px;font-size:.78rem;min-height:32px}
+ .inlinePeak .toolhead{gap:5px}
+ .inlinePeak .peakActions .smallbtn{font-size:.79rem;padding-right:6px;min-height:36px}
+ .targetNote{font-size:.82rem}
+ .inlineRank li{padding:10px 4px;font-size:.84rem}
+}

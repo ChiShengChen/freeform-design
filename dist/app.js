@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const E=globalThis.Freeform, P=globalThis.Plan
+const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const icon=(i,w=18)=>`<svg class="symbol" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Symbols[i]||Symbols.Box}</svg>`
@@ -84,7 +84,7 @@ function facts(s,t={}){
     const [label,u]=E.label(s,r.field)
     return `<div>「${esc(r.evidence)}」 · ${label}${r.change?' '+esc(r.change):''}，試算 ${E.fmt(r.result)} ${u}</div>`
   }).join('')}</div>`:''
-  return `<details class="facts"><summary>${icon('ListChecks',16)}事實與假設 ${icon('ChevronDown',15)}</summary>${source}${factList(s)}</details>`
+  return `<details class="facts"><summary>${icon('ListChecks',16)}事實與假設 ${icon('ChevronDown',15)}</summary>${source}${burstNotes(t)}${factList(s)}</details>`
 }
 function metrics(s){
   const a=E.calculate(s),u=E.unit(s)
@@ -104,6 +104,89 @@ function numeric(s,k,x,src=false){
   const [name,u]=E.label(s,k),[,,min,max,step]=E.fields[k]
   const control=`<label class="number"><span>${name} <small>${u}</small></span><input type="number" inputmode="decimal" data-field="${k}" aria-label="${name}" min="${min}" max="${max}" step="${step===1?1:'any'}" value="${x==null?'':E.fmt(x,5).replaceAll(',','')}" placeholder="未提供"></label>`
   return src?`<div class="fieldrow">${control}<select aria-label="${name}來源" data-src="${k}">${E.sources.map(name=>`<option ${s.src[k]===name?'selected':''}>${name}</option>`).join('')}</select></div>`:control
+}
+function compactCompare(t){
+  const s=currentOf(t),a=E.calculate(t.s),b=E.calculate(s)
+  if(!a.q||!b.q||!a.c||!b.c||s.kind!==t.s.kind)return ''
+  const max=Math.max(110,a.use,b.use)
+  const line=(label,x)=>`<div><span>${label} · ${E.fmt(x.q)} ${E.unit(s)}</span>
+    <div class="bar"><i style="width:${100*x.use/max}%"></i><em style="left:${10000/max}%"></em></div>
+    <b class="${x.max<x.q?'deficit':''}">${E.fmt(x.use,1)}%</b></div>`
+  return `<div class="miniPlot" role="group" aria-label="草稿與試算使用率，直線為百分之百">
+      ${line('草稿',a)}${line('試算',b)}</div>`
+}
+function burstTable(t,m){
+  const b=t.burst, cols=[m.left,m.right].filter(Boolean)
+  const row=(name,field)=>`<tr><td>${name}</td>${cols.map(c=>`<td>${field(c)}</td>`).join('')}</tr>`
+  const top=Math.max(60,b.limit||0,...cols.map(c=>c.wait95))
+  const wait=c=>`<b class="${c.passes===false?'deficit':''}">${E.fmt(c.wait95/60,1)} 分</b>
+    <div class="bar"><i style="width:${c.wait95/top*100}%"></i>
+    ${b.limit!=null?`<em style="left:${b.limit/top*100}%"></em>`:''}</div>`
+  return `<table class="burstTable"><thead><tr><th>每小時 ${E.fmt(m.q)} 筆</th>${cols.map(c=>`<th>${esc(c.title)}</th>`).join('')}</tr></thead>
+    <tbody>${row('單趟時間',c=>E.fmt(c.cycle)+' 秒')}
+    ${row('完成量',c=>`<b class="${c.pending?'deficit':''}">${c.completed} / ${m.q}</b>`)}
+    ${row('最多排隊',c=>c.maxQueue+' 筆')}
+    ${row('P95 等待',wait)}</tbody></table>
+    ${m.detail?`<div class="targetNote">${icon('Timer',15)}${esc(m.detail)}</div>`:''}`
+}
+function burstView(t){
+  const b=t.burst,m=F.metrics(t)
+  if(!m)return t.trial?trialButtons():''
+  const tabs=m.toggle?`<div class="switches" role="group" aria-label="比較方式">${[['improve','縮短工時'],['extra','多一台']].map(([mode,name])=>`<button data-act="compareMode" data-p="${mode}" aria-pressed="${mode===m.mode}">${name}</button>`).join('')}</div>`:''
+  return `<section class="toolcard inlinePeak" aria-label="尖峰試算">
+    <div class="toolhead">${icon('ChartColumn')}<b>尖峰試算</b><div class="grow"></div>${tabs}</div>
+    ${b.even?'<div class="muted">整個小時均勻到單</div>':`<label class="burstControl">
+      <span>前 ${b.window/60} 分鐘到單</span><input id="burstRange" type="range" aria-label="前 ${b.window/60} 分鐘到單數" min="0" max="${m.q}" step="1" value="${b.first}">
+      <output for="burstRange">${b.first} 筆</output></label>`}
+    <div id="burstResult" aria-live="polite">${burstTable(t,m)}</div>
+    <div class="peakActions">${action('peak','調整到單與停機','SlidersHorizontal','plain smallbtn')}
+      ${m.right?action('useComparison','試算'+(m.mode==='improve'?'改善後工時':m.right.n+' 台'),'','outline smallbtn'):''}</div>
+    ${t.trial?`<details class="peakDraft"><summary>保留或套用目前條件</summary>
+      <div class="muted">套用左欄的 ${m.left.n} 台、每小時 ${m.q} 筆，每趟 ${E.fmt(m.left.c)} 秒。尖峰設定保留在這輪對話。</div>${trialButtons()}</details>`:''}
+    </section>`
+}
+function rankView(t){
+  const {rows,by}=t.ranking
+  const format=x=>x.issue||({cost:()=>E.fmt(x.cost)+' 元',capacity:()=>E.fmt(x.max)+' '+E.unit(currentOf(t))+'／時',
+    units:()=>E.fmt(x.n)+' 台',payback:()=>E.fmt(x.payback,1)+' 月'})[by]()
+  return `<section class="toolcard inlineRank" aria-label="已存方案排名">
+    <div class="toolhead">${icon('GitBranch')}<b>比較方案</b><div class="grow"></div>
+      <select id="sortInline" aria-label="排序目標">${Object.entries(F.titles).map(([k,label])=>`<option value="${k}" ${k===by?'selected':''}>${label}</option>`).join('')}</select></div>
+    <ol>${rows.slice(0,5).map((r,i)=>`<li class="${r.issue?'excluded':''}"><span>${r.issue?'–':i+1}</span>
+      <div>${esc(r.name)}</div><b>${esc(format(r))}</b></li>`).join('')}</ol>
+    <div class="peakActions">${action('rank','全部 '+rows.length+' 個方案','','plain smallbtn')}
+      ${action('variants','帶回方案','GitBranch','outline smallbtn')}</div>
+    ${t.trial?trialButtons():''}</section>`
+}
+function autoView(t){
+  if(t.burst)return burstView(t)
+  if(t.ranking)return rankView(t)
+  if(!t.trial)return ''
+  if(t.goal==='design')return designView(t)
+  return ['peak','video','space'].includes(t.tool)?trialButtons():scenario(t)
+}
+function burstNotes(t){
+  if(!t.burst)return ''
+  const b=t.burst
+  const value=b.even?'全小時均勻到單':b.first==null?'集中筆數待補':`前 ${b.window/60} 分鐘均勻到 ${b.first} 筆，其餘分布在剩餘時間`
+  return `<p class="muted">${value}。由空佇列開始，先到先服務。未另計共用工站或同步停機。P95 計到服務開始，涵蓋當小時所有到單。${b.limit==null?'':'等待上限 '+E.duration(b.limit)+'。'}比較結果仍需現場驗證。</p>`
+}
+function changePeak(patch,live=false){
+  const before=latest()
+  if(!before?.burst)return
+  if(busy)cancelAI(true)
+  const t=F.tweak(before,patch)
+  project().turns[project().cursor]=t
+  if(!live){save();render();return}
+  const card=$('.latest .inlinePeak')
+  card.querySelector('output').textContent=t.burst.first+' 筆'
+  $('#burstResult').innerHTML=burstTable(t,F.metrics(t))
+  $('.latest .lead').textContent=t.lead
+  $('.latest .detail').textContent=t.detail
+  $('.latest .inquiry').innerHTML=askLine(t.ask)
+  $('.latest .facts').outerHTML=facts(currentOf(t),t)
+  $('#suggest').innerHTML=suggestions(t)
+  trialDirty=true
 }
 function scenarioHead(s,trial,goal){
   const a=E.calculate(s),b=E.calculate(trial)
@@ -128,6 +211,7 @@ function designView(t){
     <span class="try">試算</span></button>`
   return `<section class="toolcard design">
     <div class="toolhead">${icon('Target')}<b>每小時 ${E.fmt(a.q)} ${u} · ${a.n} 台</b><span>${d.fits?'符合平均需求':'改善目標'}</span></div>
+    ${compactCompare(t)}
     <div class="budget">
       <div><b>時間上限 ${E.fmt(d.target)} 秒</b><span>目前 ${E.fmt(a.c)} 秒</span></div>
       <div class="rail ${d.fits?'fits':''}"><span style="width:${ratio}%"></span></div>
@@ -142,6 +226,8 @@ function designChips(t){
   const canPlan=a.c&&q&&s.kind
   let html=''
   if(t.goal==='design'){
+    if(t.ask?.key==='load'&&project().example&&!arm&&a.q===26&&a.c===150)
+      html+=chip('試試裝卸 40 秒、前 10 分鐘全到','ChartColumn','shortReply','假設上下料 40 秒，訂單都擠在前 10 分鐘。')
     if(t.ask)html+=chip('先跳過','MessageSquare')
     if(a.min&&a.min!==a.n&&a.min<=1000)html+=chip('比較 '+a.min+' 台','Layers','strategy','fleet')
     if(!arm)html+=chip('影片計時','Play','video')
@@ -164,7 +250,7 @@ function scenario(t){
       const [name,u]=E.label(s,k),min=E.fields[k][2],step=k==='speed'?.01:Number.isInteger(x)?1:.1
       return `<label class="slider"><span>${name}</span><input type="range" data-field="${k}" min="${Math.max(min,step===1?Math.ceil(min):min)}" max="${Math.max(limits[k],x*1.2)}" step="${step}" value="${x}" aria-label="${name}"><output>${E.fmt(x)} ${u}</output></label>`
     }).join('')}</div>
-    <div id="comparison">${scenarioHead(t.s,s,t.goal)}</div>
+    <div id="comparison">${financial?'':compactCompare(t)}${scenarioHead(t.s,s,t.goal)}</div>
     ${trialButtons()}
     </section>`
 }
@@ -180,19 +266,25 @@ function assistant(t,last){
   return `<article class="exchange"><div class="user">${esc(t.msg)}</div>
     <div class="assistant ${last?'latest':''}"><div class="avatar">${logo}</div>
     <div class="answer">
-     <div class="identity">Freeform ${t.aiModel?`<span title="${esc(t.aiModel)}">${t.aiImage?'AI 看圖':'AI 對話'}</span>`:''}${t.trial?'<span>情境試算</span>':''}</div>
+     <div class="identity">Freeform ${t.fast?'<span>本機快算</span>':''}${t.aiModel?`<span title="${esc(t.aiModel)}">${t.aiImage?'AI 看圖':'AI 對話'}</span>`:''}${t.trial?'<span>情境試算</span>':''}</div>
      ${t.aiText?`<div class="aiAnswer">${esc(t.aiText)}</div>`:''}
      ${t.note?`<div class="note">${esc(t.note)}</div>`:''}
      <div class="lead">${esc(t.lead)}</div>
      <div class="detail">${esc(t.detail)}</div>
      <div class="inquiry" aria-live="polite">${ask}</div>
-     ${recommended}${tool}${volume}${finance}${last&&t.trial?(t.goal==='design'?designView(t):['peak','video','space'].includes(t.tool)?trialButtons():scenario(t)):''}
+     ${recommended}${tool}${volume}${finance}${last?autoView(t):''}
      ${facts(s,t)}
     </div></div></article>`
 }
 function suggestions(t) {
   if(!t)return ''
   const s=currentOf(t)
+  if(t.burst){
+    if(t.ask?.key==='q'||t.ask?.key==='c')return chip('案件資料','ListChecks','data')
+    if(t.ask?.key==='first')return chip('全部','ChartColumn','shortReply')+chip('先跳過','MessageSquare','shortReply')
+    if(t.ask?.key==='limit')return chip('5 分鐘','Timer','shortReply')+chip('10 分鐘','Timer','shortReply')+chip('先跳過','MessageSquare','shortReply')
+    return chip('調整尖峰','SlidersHorizontal','peak')+(project().variants?.length?chip('比較方案','GitBranch','variants'):chip('另存方案','Bookmark','bookmark'))
+  }
   if(t.ask?.key==='kind')return E.kinds.map((k,i)=>chip(k,['Truck','Settings2','Combine'][i])).join('')
   if(t.tool==='space')return chip('旋轉視角','Move3D','space')+chip('編輯平面圖','Route','map')
   if(t.tool==='video'&&t.goal!=='design')return designChips(t)+chip('重新計時','Timer','video')
@@ -206,7 +298,9 @@ function suggestions(t) {
   }
   if(E.calculate(s).c && E.calculate(s).max<s.v.q)return designChips(t)+chip('試算尖峰','ChartColumn','peak')
   const q=s.v.q===20?26:Math.max(1,Math.ceil((s.v.q||20)*1.25))
+  const example=project().example&&s.kind===E.kinds[0]&&s.v.q===20&&s.v.c===150&&s.v.n===1
   return chip('如果 '+q+' '+E.unit(s)+'呢？','SlidersHorizontal')+
+    (example?chip('26 趟，不加車呢？','Target','shortReply','如果變成 26 趟呢？但老闆不想買新車。'):'')+
     (s.kind===E.kinds[1]?chip('如果用兩台呢？','Combine'):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
     (project().variants?.length?chip('比較方案','GitBranch','variants'):chip('試算回收期','Calculator','finance'))
 }
@@ -252,7 +346,7 @@ function updateScenario(el){
   $('.latest .lead').textContent=t.lead;$('.latest .detail').textContent=t.detail
   $('.latest .inquiry').innerHTML=askLine(t.ask)
   $('#suggest').innerHTML=suggestions(t)
-  $('#comparison').innerHTML=scenarioHead(t.s,a,t.goal)
+  $('#comparison').innerHTML=(t.goal==='finance'?'':compactCompare(t))+scenarioHead(t.s,a,t.goal)
   $('.latest .facts').outerHTML=facts(a,t)
   trialDirty=true
 }
@@ -292,6 +386,7 @@ const mode=$('#mode')
 let assist=false,busy=false,withHistory=true,provider=null,aiTicket=null,aiImage='',aiGeneration=0
 const errorText={
   cli_missing:'未找到 Codex CLI，請在這台電腦安裝後重啟。',cli_login:'請先在本機執行 codex login。',
+  cli_readonly:'Codex CLI 缺少可寫入的暫存目錄，請檢查本機登入環境。',
   cli_failed:'Codex CLI 未完成推論。請確認版本、登入狀態與模型權限。',
   unavailable:'連不到模型服務。',unconfigured:'網站尚未設定模型金鑰。',login:'請先登入再開啟 AI。',restricted:'這個帳號未開放 AI。',
   forbidden:'請回到原網站，重新開啟 AI。',invalid_message:'請確認訊息為 1 到 2,000 個字。',invalid_image:'請重新選取圖片。',
@@ -322,6 +417,7 @@ function cancelAI(restore=false){
   const ticket=aiTicket
   aiTicket=null
   if(ticket){
+    ticket.finish?.()
     ticket.controller.abort()
     if(restore&&ticket.selected===project()&&!input.value){input.value=ticket.text;aiImage=ticket.image}
   }
@@ -332,15 +428,49 @@ function resetAI(){
   aiGeneration++;assist=false;aiImage='';provider=null
   cancelAI()
 }
-async function callAI(data,controller,service=provider){
+function beginProgress(ticket){
+  const stream=$('#stream'),thread=$('#thread')
+  const stateAtSend=E.calculate(state())
+  const a=stateAtSend
+  const context=a.q&&a.c?`沿用${latest()?.trial?'試算':'草稿'} · 每小時 ${E.fmt(a.q)} ${E.unit(state())} · 每${E.unit(state())} ${E.fmt(a.c)} 秒`:'沿用這一案的條件'
+  const node=document.createElement('article')
+  node.className='exchange';node.id='inFlight'
+  node.innerHTML=`<div class="user">${esc(ticket.text)}</div>
+    <div class="assistant"><div class="avatar">${logo}</div><div class="answer">
+    <div class="identity">Freeform <span>${ticket.image?'AI 看圖':'AI 對話'}</span></div>
+    <div class="progressLine"><b id="stageName"></b><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+    <div class="muted">${context}</div></div></div>`
+  const welcome=thread.querySelector('.welcome')
+  if(welcome)welcome.hidden=true
+  thread.append(node);stream.classList.remove('empty')
+  $('#pendingText').textContent=provider.model
+  $('#elapsed').textContent='0 秒'
+  const stage=phase=>{
+    if(aiTicket!==ticket)return
+    const label=({sending:'正在送出需求',started:'CLI 已啟動',thinking:'模型處理中',checking:'核對回覆與數值',calculating:'正在本機試算'})[phase]
+    $('#progressText').textContent=label
+    node.querySelector('#stageName').textContent=label
+  }
+  stage(provider.cli?'sending':'thinking')
+  const started=performance.now()
+  const interval=setInterval(()=>{$('#elapsed').textContent=Math.floor((performance.now()-started)/1000)+' 秒'},1000)
+  ticket.finish=()=>{
+    clearInterval(interval)
+    node.remove()
+    if(welcome){welcome.hidden=false;stream.classList.toggle('empty',!latest())}
+  }
+  requestAnimationFrame(()=>{if(aiTicket===ticket)stream.scrollTop=stream.scrollHeight})
+  return stage
+}
+async function callAI(data,controller,service=provider,onStage){
   const headers={'Content-Type':'application/json','X-Freeform-Opt-In':'yes'}
+  if(service?.cli&&onStage)headers.Accept='application/x-ndjson'
   if(data.image)headers['X-Freeform-Image']='once'
   const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(service?.cli?80000:35000)])
   const response=await fetch('/api/assist',{method:'POST',headers,body:JSON.stringify(data),
     cache:'no-store',redirect:'error',signal})
-  const body=await response.json()
-  if(!response.ok)throw Error(body.error)
-  return AI.proposal(body,data.text)
+  const body=await F.readResponse(response,onStage)
+  return AI.proposal(body,data.text,data.context)
 }
 function settings(info){
   const active=assist
@@ -351,7 +481,7 @@ function settings(info){
   const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，只支援文字，會使用該帳號的額度。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <p>每次自由輸入會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態和待補條件。金額包含在數值中。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件和待補條件。金額包含在數值中。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
     <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
     <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
     <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
@@ -426,20 +556,26 @@ async function pickAIImage(file) {
 }
 async function submitMessage(text){
   if(busy)return
-  if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
   const invalid=all('#live [data-field]').find(el=>!el.checkValidity())
-  if(invalid){input.value=text;resizeInput();invalid.reportValidity();return}
+  if(invalid&&!/保留原案|取消試算/.test(text)){input.value=text;resizeInput();invalid.reportValidity();return}
+  const local=F.route(latest(),text,{ai:assist&&!!provider,image:!!aiImage,variants:project().variants})
+  if(local?.command)return send(text)
+  if(local)return record(local)
+  if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
   const selected=project(),last=latest(),snapshot=JSON.stringify(state())
   const ticket={text,selected,image:aiImage,controller:new AbortController()}
   const current=()=>aiTicket===ticket&&assist&&project()===selected&&latest()===last&&JSON.stringify(state())===snapshot
   aiTicket=ticket;busy=true;aiImage=''
-  $('#pendingText').textContent=text;paintMode()
+  paintMode()
+  const stage=beginProgress(ticket)
   try{
     const data=AI.packet(selected,text,withHistory)
     if(ticket.image)data.image=ticket.image
-    const result=await callAI(data,ticket.controller)
+    const result=await callAI(data,ticket.controller,provider,stage)
     if(!current())return
-    const turn=AI.turn(last,text,result,provider.model,!!ticket.image)
+    stage('calculating')
+    const turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
+    ticket.finish()
     aiTicket=null;busy=false;paintMode();record(turn)
   }catch(e){
     if(current()){
@@ -653,6 +789,10 @@ function checkCase(payload){
   if(p.variants!=null&&(!Array.isArray(p.variants)||p.variants.some(v=>!v?.state||typeof v.name!=='string'||v.name.length>56)))throw Error()
   const saved=(p.variants||[]).map(v=>({s:v.state,msg:'',lead:'',detail:''}))
   for(const t of [...p.turns,...saved]){
+    if(t.burst&&!F.validBurst(t.burst))throw Error()
+    if(t.ranking&&(!Object.hasOwn(F.titles,t.ranking.by)||!Array.isArray(t.ranking.rows)||
+      t.ranking.rows.some(r=>!r||typeof r.name!=='string'||typeof r.issue!=='string'||
+        ['max','n','cost','payback'].some(k=>r[k]!=null&&!Number.isFinite(r[k])))))throw Error()
     if(!t.s||typeof t.msg!=='string'||typeof t.lead!=='string'||typeof t.detail!=='string'||t.ask&&typeof t.ask.text!=='string')throw Error()
     for(const s of [t.s,t.trial].filter(Boolean)){
       if(!['',...E.kinds].includes(s.kind)||typeof s.route!=='string'||typeof s.src!=='object'||!s.src)throw Error()
@@ -796,10 +936,12 @@ function videoDialog(){
 function peakDialog(){
   const s=state(),a=E.calculate(s),q=a.q
   if(!q||!a.c||q>5000)return toast('先提供單次時間和每小時需求，最多支援 5,000 筆。')
-  const u=E.unit(s),first=Math.ceil(q*.5)
+  const u=E.unit(s),burst=latest()?.burst,first=burst?.first??Math.ceil(q*.5)
+  const windowSec=burst?.window||latest()?.peak?.window||600
+  const minutes=Number.isInteger(windowSec/60)&&windowSec>=60&&windowSec<3600?windowSec/60:10
   dialog('試算尖峰',`<p>每小時 ${q} ${u}，每${u} ${E.fmt(a.c)} 秒。可用工時 ${E.fmt(a.cap/60)} 分鐘。</p>
-    <label class="stack spaced">到單方式<select id="shape"><option value="peak">前 10 分鐘集中到單</option><option value="even">全小時均勻到單</option><option value="actual">貼上每筆到單時間</option></select></label>
-    <label class="stack spaced" id="burst">前 10 分鐘到單數 <output id="firstCount"></output><input aria-label="前十分鐘到單數" type="range" min="0" max="${q}" value="${first}" id="first"></label>
+    <label class="stack spaced">到單方式<select id="shape"><option value="peak">前 ${minutes} 分鐘集中到單</option><option value="even">全小時均勻到單</option><option value="actual">貼上每筆到單時間</option></select></label>
+    <label class="stack spaced" id="burst">前 ${minutes} 分鐘到單數 <output id="firstCount"></output><input aria-label="前 ${minutes} 分鐘到單數" type="range" min="0" max="${q}" value="${first}" id="first"></label>
     <label id="stamps" hidden class="stack spaced">每筆從整點起算的秒數，逗號或空格分隔<textarea id="arrival" rows="3" placeholder="0, 10, 12, 20, 315…"></textarea></label>
     <div class="pair peak-inputs">
       <label class="stack">共用工站（秒／${u}）<input id="station" type="number" min="0" max="${a.c}" step="any" placeholder="不共用"></label>
@@ -809,6 +951,7 @@ function peakDialog(){
     <details class="explain"><summary>試算假設</summary><p>先到先服務，整點沒有積單。各時段內均勻到單。共用工站在每趟開頭使用，已含在單趟時間內。若原始實測含排隊，請先扣除以免重算。停機從第 30 分鐘開始，全體一起充電或保養，工作不可跨越停機。另把已預留的工時放在整點前扣除，兩者請勿重複。第 95 百分位等待時間涵蓋當小時全部到單，也包括延後執行的訂單。未考慮車輛交會及下一小時的新訂單。</p></details>
     <div class="endrow">${action('close','關閉','','outline')}<button class="solid" id="recordPeak">放回對話</button></div>`)
   const fields=['shape','first','arrival','station','stop']
+  if(burst?.even)$('#shape').value='even'
   if(latest()?.peak){
     const x=latest().peak
     $('#shape').value=Array.isArray(x.arrivals)?'actual':x.first==null?'even':'peak'
@@ -824,14 +967,14 @@ function peakDialog(){
     const k=+$('#first').value
     $('#firstCount').textContent=k+' 筆，占 '+E.fmt(k/q*100,1)+'%'
     try{
-      const opts={first:mode==='peak'?k:null,
+      const opts={window:minutes*60,first:mode==='peak'?k:null,
         arrivals:mode==='actual'?$('#arrival').value.trim().split(/[，,\s]+/).filter(Boolean).map(Number):null,
         station:+$('#station').value,stop:+$('#stop').value*60}
       if(!$('#station').checkValidity()||!$('#stop').checkValidity())throw Error('請核對工站與停機欄位。')
       const r=E.queue(s,opts)
       const otherN=a.n<1000?a.n+1:a.n-1
       const other=E.queue(E.patch(s,{n:otherN}),opts)
-      const desc=(opts.arrivals?'依指定的 '+q+' 筆到單時間':mode==='peak'?'前 10 分鐘 '+k+' 筆，其餘分布於後 50 分鐘':'每小時均勻到單')+'，工站占用 '+opts.station+' 秒，同步停機 '+E.fmt(opts.stop/60)+' 分鐘。'
+      const desc=(opts.arrivals?'依指定的 '+q+' 筆到單時間':mode==='peak'?'前 '+minutes+' 分鐘 '+k+' 筆，其餘分布於後 '+(60-minutes)+' 分鐘':'每小時均勻到單')+'，工站占用 '+opts.station+' 秒，同步停機 '+E.fmt(opts.stop/60)+' 分鐘。'
       const lead=a.n+' 台能在時限內完成 '+r.completed+'／'+q+' '+u+'。'
       const detail='最多排隊 '+r.maxQueue+' 筆，95% 訂單等待不超過 '+E.fmt(r.wait95/60,1)+' 分鐘。改用 '+otherN+' 台時，能完成 '+other.completed+' '+u+'，95% 等待時間為 '+E.fmt(other.wait95/60,1)+' 分鐘。'
       result={note:desc,lead,detail,peak:opts}
@@ -940,7 +1083,7 @@ function help(){
     <h3>用圖面補距離</h3><p>按迴紋針加入 JPG、PNG 或 WebP。在圖上點兩個位置定比例，拖動 A、B，再加上轉折。系統不會自動辨識設備。</p>
     <h3>估算方式</h3><p>優先用實測總時間，否則以兩倍單程距離除以車速，加上裝卸和等待。每台可跑完整趟數向下取整，再算最低台數。使用率依完整一小時估計。</p>
     <h3>另存與比較</h3><p>把一台車改善裝卸和兩台車的條件分別另存。在「比較方案」選完整方案或合併部分數值。「挑選方案」會把需求和預留比例統一，再依產能、台數、投資或回收期排序。</p>
-    <h3>試算尖峰</h3><p>從「工具」開啟，可選均勻到單、前十分鐘集中到單或貼上整點後的到單秒數。工站共用與固定停機可分別調整。</p>
+    <h3>試算尖峰</h3><p>試著說「訂單都擠在前十分鐘」。卡片會比較完成量與排隊時間，拖動到單筆數即可重算。也可從「工具」貼上整點後的逐筆到單秒數，調整共用工站和停機。</p>
     <h3>影片計時與立體草圖</h3><p>在本機使用固定鏡位的一趟影片，依畫面變化建議分段，人工核對後帶回試算。立體草圖可旋轉查看，定比例後可說「把 B 站往左移兩公尺」。未完成工程驗證前不提供動作播放。</p>
     <h3>連接 AI</h3><p>按輸入框旁的「連接 AI」，確認服務與傳送內容後開啟。僅作用於這個案件。AI 產生的數字須核對後套用。使用「AI 附圖」的圖片只會隨下一則訊息送出。一般迴紋針加入的底圖留在本機。</p>
     <h3>資料與備份</h3><p>本機模式使用中文規則辨識條件。清除瀏覽器資料會清除案件。請定期匯出 JSON，分享前確認底圖及歷史對話可供對方閱讀。</p>
@@ -982,6 +1125,13 @@ function act(id,param=''){
     case 'help':help();break
     case 'why':toast(param);break
     case 'say':send(param);break
+    case 'shortReply':if(!busy&&!aiImage)submitMessage(param);else if(aiImage)toast('請先送出或移除附圖。');break
+    case 'compareMode':changePeak({mode:param});break
+    case 'useComparison':{
+      const next=F.select(latest())
+      if(next)record(next)
+      break
+    }
     case 'space':spaceDialog();break
     case 'rank':rankDialog();break
     case 'video':videoDialog();break
@@ -1019,8 +1169,17 @@ $('#search').oninput=listProjects
 $('#visionUpload').onchange=e=>{pickAIImage(e.target.files[0]);e.target.value=''}
 $('#upload').onchange=e=>{imageFile(e.target.files[0]);e.target.value=''}
 $('#import').onchange=e=>{importFile(e.target.files[0]);e.target.value=''}
-$('#thread').oninput=e=>{if(e.target.matches('#live [data-field]'))updateScenario(e.target)}
-$('#thread').onchange=()=>{if(trialDirty){save();trialDirty=false}}
+$('#thread').oninput=e=>{
+  if(e.target.matches('#live [data-field]'))updateScenario(e.target)
+  if(e.target.id==='burstRange')changePeak({first:Number(e.target.value)},true)
+}
+$('#thread').onchange=e=>{
+  if(e.target.id==='sortInline'){
+    const t=latest()
+    if(t?.ranking)record(F.ranking(E.makeTurn(base(),'依'+F.titles[e.target.value]+'排序',{trial:t.trial}),project().variants,e.target.value))
+  }
+  if(trialDirty){save();trialDirty=false}
+}
 $('#compose').onsubmit=e=>{e.preventDefault();if(busy||!input.value.trim())return;const msg=input.value.trim();input.value='';resizeInput();submitMessage(msg)}
 input.oninput=resizeInput
 input.addEventListener('keydown',e=>{

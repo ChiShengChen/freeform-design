@@ -525,7 +525,7 @@
 
   // Independent, identical units, one optional shared loading station. All times
   // are seconds from the start of the hour. A job cannot straddle a planned stop.
-  function queue(s,{first=null,arrivals=null,station=0,stop=0}={}){
+  function queue(s,{first=null,window=600,arrivals=null,station=0,stop=0}={}){
     const {q,n,c,cap}=calculate(s)
     if(!q||!c||q>5000)throw Error('請先提供單趟時間和每小時需求（最多 5,000 筆）。')
     if(!Number.isFinite(station)||station<0||station>c)throw Error('工站占用必須介於零和單趟總時間之間。')
@@ -534,8 +534,9 @@
       if(!Array.isArray(arrivals)||arrivals.length!==q||arrivals.some(x=>!Number.isFinite(x)||x<0||x>=3600))throw Error('請填入 '+q+' 筆到單秒數，每筆需介於 0 到 3,600 秒之間，不包含 3,600。')
       arrivals=[...arrivals].sort((a,b)=>a-b)
     }else{
-      if(first!==null&&(!Number.isInteger(first)||first<0||first>q))throw Error('首十分鐘的訂單數不在可用範圍。')
-      arrivals=Array.from({length:q},(_,i)=>first===null?i*3600/q:i<first?i*600/first:600+(i-first)*3000/(q-first))
+      if(first!==null&&(!Number.isInteger(first)||first<0||first>q))throw Error('集中到單數需介於 0 和每小時總量之間。')
+      if(!Number.isInteger(window)||window<60||window>=3600)throw Error('集中時段需在 1 到 59 分鐘內。')
+      arrivals=Array.from({length:q},(_,i)=>first===null?i*3600/q:i<first?i*window/first:window+(i-first)*(3600-window)/(q-first))
     }
     const free=new Array(n).fill(0), waits=[], starts=[]
     let stationFree=0,last=0,completed=0,maxQueue=0,started=0
@@ -640,7 +641,7 @@
     project.turns.push(t);project.cursor=project.turns.length-1
     if(project.title==='新設計')project.title=t.msg.slice(0,20)
   }
-  const api={kinds,fields,sources,clone,valid,fmt,duration,unit,label,blank,calculate,parse,patch,design,tryDesign,recall,rankVariants,queue,splits,videoTurn,question,describe,facts,accept,makeTurn,respond,examples,example,newCase,push}
+  const api={kinds,fields,sources,normalize,clone,valid,fmt,duration,unit,label,blank,calculate,parse,patch,design,tryDesign,recall,rankVariants,queue,splits,videoTurn,question,describe,facts,accept,makeTurn,respond,examples,example,newCase,push}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.Freeform=api
 })(globalThis)
