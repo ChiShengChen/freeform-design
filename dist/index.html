@@ -21,7 +21,7 @@
   <div class="bottom-nav">
    <button data-act="openFile"><span data-i="FileInput"></span>匯入案件</button>
    <button data-act="help"><span data-i="CircleHelp"></span>使用指南</button>
-   <div class="device"><span data-i="HardDrive"></span><div><b id="storage">本機儲存</b><small>資料留在此瀏覽器</small></div></div>
+   <div class="device"><span data-i="HardDrive"></span><div><b id="storage">本機儲存</b><small id="storeNote">資料留在此瀏覽器</small></div></div>
   </div>
  </aside>
  <main>
@@ -41,12 +41,21 @@
    <div class="column">
     <div id="suggest"></div>
     <form id="compose">
+     <div class="row waitRow" id="waiting" hidden role="status">
+      <span data-i="LoaderCircle"></span><b>AI 正在讀取</b><span id="pendingText"></span>
+      <button type="button" data-act="cancelAI" class="outline">停止</button>
+     </div>
+     <div class="row waitRow" id="pendingImage" hidden>
+      <img id="imageThumb" alt="附圖預覽"><span>僅本次送給 AI</span><div class="grow"></div>
+      <button type="button" class="icon" data-act="clearAI" data-i="X" aria-label="移除本次附圖"></button>
+     </div>
      <textarea rows="1" id="message" maxlength="2000" placeholder="描述需求、調整條件，或問「如果…」" aria-label="設計需求"></textarea>
      <div class="row">
       <button type="button" class="icon" data-act="image" data-i="Paperclip" aria-label="加入平面圖或照片" title="加入平面圖或照片"></button>
       <button type="button" class="plain" data-act="tools" aria-expanded="false"><span data-i="SlidersHorizontal"></span>工具<span data-i="ChevronDown"></span></button>
       <div class="grow"></div>
-      <span class="ingress" id="mode">本機解析</span>
+      <button type="button" class="ingress" id="attachAI" data-act="pickAI" title="選圖供 AI 檢視一次" aria-label="AI 附圖" hidden><span data-i="ImagePlus"></span><span>AI 附圖</span></button>
+      <button type="button" class="ingress" id="mode" data-act="model">連接 AI</button>
       <button type="submit" data-i="Send" aria-label="送出" disabled id="send"></button>
      </div>
      <div id="tools" class="menu" hidden></div>
@@ -57,6 +66,7 @@
  </main>
 </div>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<input type="file" id="visionUpload" accept="image/png,image/jpeg,image/webp" hidden>
 <input type="file" id="upload" accept="image/png,image/jpeg,image/webp" hidden>
 <input type="file" id="import" accept=".json,application/json" hidden>
 <div id="toast" role="status" hidden></div>
@@ -64,6 +74,7 @@
 <noscript>請在瀏覽器中啟用 JavaScript 來使用自由設計。</noscript>
 <script src="icons.js"></script>
 <script src="engine.js"></script>
+<script src="assist.js"></script>
 <script src="plan.js"></script>
 <script src="app.js"></script>
 </body>

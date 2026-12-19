@@ -6,3 +6,6 @@ Freeform-Design-*.html
 *.zip
 *.tar.gz
 *.log
+dist/server/
+dist/.openai/
+!.env.example

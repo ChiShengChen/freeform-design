@@ -1,12 +1,17 @@
 {
   "name": "freeform-design",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Conversation-first robot logistics planning prototype",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node scripts/serve.cjs",
     "test": "node --check dist/app.js && node --check dist/icons.js && node --test tests/*.test.cjs",
-    "offline": "node scripts/offline.cjs"
+    "offline": "node scripts/offline.cjs",
+    "build": "node scripts/build-worker.cjs",
+    "dev": "node scripts/serve.cjs",
+    "test:live": "node scripts/test-live.cjs"
   }
 }

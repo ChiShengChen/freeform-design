@@ -287,3 +287,47 @@ dialog .error{color:#a73f2a;padding:8px 0}
 #space svg,.spatial svg{width:100%;max-height:48dvh}
 .spatial svg{max-height:310px}
 #ranking .option{border-bottom:1px solid var(--line)}
+
+/* Conversational mode and its per-case consent sheet */
+.identity{flex-wrap:wrap;gap:6px}
+.aiAnswer{font-size:1rem;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px}
+.lead:empty,.detail:empty{display:none}
+button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.875rem;padding:0 9px;color:#43564f}
+#mode{margin:0 5px 0 0;background:var(--sub);border-radius:18px;border:1px solid var(--line)}
+#mode.connected,#mode:hover{background:var(--light);border-color:#b9dfd1;color:var(--deep)}
+#compose .waitRow{gap:9px;padding:0 4px 8px;color:var(--green);font-size:.875rem}
+.waitRow span:first-child{display:flex}
+.waitRow b{flex-shrink:0}
+.waitRow button{min-height:31px}
+#imageThumb{width:50px;height:38px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+#pendingText{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--soft)}
+@media(prefers-reduced-motion:no-preference){
+ #waiting svg{animation:waiting 1.6s linear infinite}
+ @keyframes waiting{to{transform:rotate(360deg)}}
+}
+.aiOptions{line-height:1.75;overflow-wrap:anywhere}
+.aiTitle{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--deep);font-size:1.06rem;margin-bottom:10px}
+.statusCard{padding:10px 14px;background:var(--tint);border:1px solid var(--line);border-radius:12px;margin-bottom:16px}
+.statusCard div{display:flex;gap:12px;padding:3px 0;font-size:.91rem}
+.statusCard span{min-width:65px;color:var(--soft)}
+.historyOpt{display:flex;align-items:flex-start;gap:6px;margin:14px 0 4px}
+.historyOpt input{margin-top:6px;accent-color:var(--green);width:17px;height:17px;flex-shrink:0}
+.aiPreview{margin-bottom:14px}
+.aiPreview summary{color:var(--green);cursor:pointer;font-size:.9rem}
+.aiPreview pre{white-space:pre-wrap;padding:10px;background:var(--sub);max-height:200px;overflow:auto;font-size:.85rem}
+.aiSignIn{display:inline-block;text-decoration:none;font-size:.92rem;padding:6px 12px;border-radius:10px}
+#probeResult{font-size:.9rem;flex:1;min-width:146px}
+@media(max-width:540px){
+ #attachAI span:last-child{display:none}
+ button.ingress{padding:0 6px}
+ #compose .row .plain{padding:0 5px;gap:3px}
+ #compose .row{gap:2px}
+ .aiOptions .endrow{gap:6px}
+ #mode{font-size:.84rem}
+}
+@media(max-width:360px){
+ #mode svg{display:none}
+ #compose .row button{padding:0 5px}
+ #compose button[data-act=tools] span:last-child{display:none}
+}
+.aiSource{margin:4px 0 9px;border-left:3px solid #8bcdb4;padding:6px 12px;color:#455a52;font-size:.92rem;line-height:1.8;overflow-wrap:anywhere}

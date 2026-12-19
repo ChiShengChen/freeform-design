@@ -48,12 +48,14 @@ function showNav(on){
   document.body.classList.toggle(mobile?'nav-open':'nav-hidden',mobile?on:!on)
 }
 function switchTo(p){
+  resetAI()
   db.current=p.id;$('#search').value='';input.value='';resizeInput()
   document.body.classList.remove('nav-open')
   save();render()
 }
 function add(p){db.projects.unshift(p);switchTo(p)}
 function history(by){
+  if(busy)cancelAI(true)
   const p=project(),i=p.cursor+by
   if(i< -1 || i>=p.turns.length)return
   p.cursor=i;save();render()
@@ -64,6 +66,7 @@ function trimImages(p){
   for(const k of Object.keys(p.images))if(!refs.has(k))delete p.images[k]
 }
 function record(t) {
+  if(busy)cancelAI(true)
   E.push(project(),t);trimImages(project());save();render()
 }
 function listProjects(){
@@ -75,8 +78,13 @@ function listProjects(){
 function factList(s){
   return `<div class="facts-list">${E.facts(s).map(([k,v,src])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b><span>${esc(src)}</span></div>`).join('')}</div>`
 }
-function facts(s){
-  return `<details class="facts"><summary>${icon('ListChecks',16)}事實與假設 ${icon('ChevronDown',15)}</summary>${factList(s)}</details>`
+function facts(s,t={}){
+  const quotes=Array.isArray(t.aiEvidence)?t.aiEvidence.filter(r=>r&&E.valid(r.field,r.result)&&typeof r.evidence==='string'&&t.msg.includes(r.evidence)):[]
+  const source=quotes.length?`<div class="aiSource"><b>AI 本輪解讀</b>${quotes.map(r=>{
+    const [label,u]=E.label(s,r.field)
+    return `<div>「${esc(r.evidence)}」 · ${label}${r.change?' '+esc(r.change):''}，試算 ${E.fmt(r.result)} ${u}</div>`
+  }).join('')}</div>`:''
+  return `<details class="facts"><summary>${icon('ListChecks',16)}事實與假設 ${icon('ChevronDown',15)}</summary>${source}${factList(s)}</details>`
 }
 function metrics(s){
   const a=E.calculate(s),u=E.unit(s)
@@ -162,6 +170,9 @@ function scenario(t){
 }
 function assistant(t,last){
   const s=currentOf(t)
+  const choices={map:['查看 2D 佈局','Map'],peak:['試算尖峰','ChartColumn'],video:['影片計時','Play'],space:['立體草圖','Box'],variants:['比較方案','GitBranch'],data:['案件資料','ListChecks']}
+  const showTool=last&&Object.hasOwn(choices,t.aiTool)&&!(t.aiTool==='variants'&&!project().variants?.length)
+  const recommended=showTool?action(t.aiTool,...choices[t.aiTool],'outline spaced'):''
   const tool=t.tool==='sketch'?routeCard(s,false,last):t.tool==='layout'?routeCard(s,true,last):t.tool==='map'?routeCard(s,false,last):''
   const volume=t.tool==='space'&&s.plan?`<div class="routecard"><div class="mapbar">${icon('Box')}立體草圖 · 未驗證<div class="grow"></div>${last?action('space','旋轉視角','Move3D','smallbtn'):''}</div><div class="spatial">${P.space(s.plan,project().images,s.blocked)}</div></div>`:''
   const finance=t.tool==='finance'&&last?action('finance','調整投資與節省','Calculator','outline spaced'):''
@@ -169,13 +180,14 @@ function assistant(t,last){
   return `<article class="exchange"><div class="user">${esc(t.msg)}</div>
     <div class="assistant ${last?'latest':''}"><div class="avatar">${logo}</div>
     <div class="answer">
-     <div class="identity">Freeform ${t.trial?'<span>情境試算</span>':''}</div>
+     <div class="identity">Freeform ${t.aiModel?`<span title="${esc(t.aiModel)}">${t.aiImage?'AI 看圖':'AI 對話'}</span>`:''}${t.trial?'<span>情境試算</span>':''}</div>
+     ${t.aiText?`<div class="aiAnswer">${esc(t.aiText)}</div>`:''}
      ${t.note?`<div class="note">${esc(t.note)}</div>`:''}
      <div class="lead">${esc(t.lead)}</div>
      <div class="detail">${esc(t.detail)}</div>
      <div class="inquiry" aria-live="polite">${ask}</div>
-     ${tool}${volume}${finance}${last&&t.trial?(t.goal==='design'?designView(t):['peak','video','space'].includes(t.tool)?trialButtons():scenario(t)):''}
-     ${facts(s)}
+     ${recommended}${tool}${volume}${finance}${last&&t.trial?(t.goal==='design'?designView(t):['peak','video','space'].includes(t.tool)?trialButtons():scenario(t)):''}
+     ${facts(s,t)}
     </div></div></article>`
 }
 function suggestions(t) {
@@ -221,6 +233,7 @@ function render() {
   })
 }
 function updateScenario(el){
+  if(busy)cancelAI(true)
   const t=latest(),k=el.dataset.field, val=el.value===''?null:Number(el.value)
   if(val!==null&&!E.valid(k,val)){el.setCustomValidity('請填寫有效數值');return}
   el.setCustomValidity('')
@@ -230,8 +243,9 @@ function updateScenario(el){
   if(output)output.textContent=E.fmt(val)+' '+E.label(a,k)[1]
   ;[t.lead,t.detail]=E.describe(a,t.goal)
   t.lastField=k
+  if(t.aiEvidence)delete t.aiEvidence
   t.ask=E.question(a,t.goal)
-  if(t.note?.includes('＝')||t.note?.startsWith('只試算')){
+  if((t.aiModel&&t.note)||t.note?.includes('＝')||t.note?.startsWith('只試算')){
     t.note='已調整試算，草稿沒有變動。'
     $('.latest .note').textContent=t.note
   }
@@ -239,7 +253,7 @@ function updateScenario(el){
   $('.latest .inquiry').innerHTML=askLine(t.ask)
   $('#suggest').innerHTML=suggestions(t)
   $('#comparison').innerHTML=scenarioHead(t.s,a,t.goal)
-  $('.latest .facts').outerHTML=facts(a)
+  $('.latest .facts').outerHTML=facts(a,t)
   trialDirty=true
 }
 function resizeInput(){
@@ -273,43 +287,166 @@ function send(text){
   if(!res.trial&&!res.s.plan&&['上側通道','下側通道'].includes(res.s.route))res.s.plan=P.fresh(res.s.route)
   record(res)
 }
-const provider=$('#mode').dataset.provider
-let assist=false,busy=false
-function modelDialog(){
-  if(!provider)return
-  dialog('模型輔助', '<p>開啟後，只有本機解析未能理解的文字會送到 <b>'+esc(provider)+'</b>，同時提供目前的數值與設備類型。底圖和歷史訊息不會傳送。</p><p>模型提供的欄位會先放進試算，請核對後再採用。重新整理會關閉此功能。</p><div class="endrow">'+action('close','取消','','plain')+action('consent',assist?'關閉輔助':'同意並開啟','Check','solid')+'</div>')
+const AI=globalThis.FreeformAI
+const mode=$('#mode')
+let assist=false,busy=false,withHistory=true,provider=null,aiTicket=null,aiImage='',aiGeneration=0
+const errorText={
+  unavailable:'連不到模型服務。',unconfigured:'網站尚未設定模型金鑰。',login:'請先登入再開啟 AI。',restricted:'這個帳號未開放 AI。',
+  forbidden:'請回到原網站，重新開啟 AI。',invalid_message:'請確認訊息為 1 到 2,000 個字。',invalid_image:'請重新選取圖片。',
+  image_consent:'請重新確認是否附圖。',refused:'模型無法處理這項要求。',incomplete:'模型回覆不完整。',
+  rate_limit:'連線次數過多或 API 額度不足。',timeout:'等待模型逾時。',too_large:'圖片或訊息太大。',
+  invalid_response:'無法核對模型提供的欄位。',provider_auth:'模型金鑰無效或缺少存取權。',provider_config:'請檢查模型名稱與輸出格式設定。'
 }
-async function submitMessage(text){
-  if(!assist||!provider||busy)return send(text)
-  const last=latest(), local=E.respond(last,text)
-  if(local.command||!local.lead.includes('無法')&&!local.lead.includes('先確認要自動化'))return send(text)
-  const selected=project(),s=state(),snapshot=JSON.stringify(s.v)
-  const stillActive=()=>assist&&project()===selected&&latest()===last&&JSON.stringify(state().v)===snapshot
-  try{
-    busy=true;$('#mode').textContent='分析中…';resizeInput()
-    const r=await fetch('/api/assist',{method:'POST',headers:{'Content-Type':'application/json','X-Freeform-Opt-In':'yes'},
-      body:JSON.stringify({text,context:{v:s.v,kind:s.kind}}),signal:AbortSignal.timeout(20000)})
-    if(!r.ok)throw Error('unavailable')
-    const proposal=await r.json()
-    if(!stillActive())return
-    const fields=Object.entries(proposal.values).filter(([k,x])=>E.valid(k,x))
-    const kind=E.kinds.includes(proposal.kind)?proposal.kind:''
-    if(fields.length||kind&&kind!==s.kind){
-      const draft=E.patch(s,Object.fromEntries(fields),'待核對',{kind})
-      const names=fields.map(([k,x])=>E.label(draft,k)[0]+' '+E.fmt(x)+' '+E.label(draft,k)[1])
-      if(kind)names.unshift(kind)
-      record(E.makeTurn(base(),text,{trial:draft,tool:'scenario',goal:proposal.goal,note:'模型建議，請先核對 · '+names.join('、')}))
-    }else record(E.makeTurn(base(),text,{trial:last?.trial||null,lead:'模型建議 · 待核對',detail:proposal.answer,ask:null}))
-  }catch{
-    if(stillActive()){record(local);toast('模型沒有回傳有效結果，已用本機解析。')}
-  }finally{
-    busy=false;$('#mode').textContent=assist?'模型輔助':'本機解析';resizeInput()
+function aiMessage(e){
+  if(e?.name==='TimeoutError')return errorText.timeout
+  return Object.hasOwn(errorText,e?.message)?errorText[e.message]:errorText.unavailable
+}
+function paintMode(){
+  mode.classList.toggle('connected',assist)
+  mode.innerHTML=icon('Sparkles',15)+(busy?'AI 處理中':assist?'AI 已開啟':'連接 AI')
+  mode.setAttribute('aria-label',assist?'AI 對話設定':'連接 AI')
+  mode.title=assist?provider.model+' · 僅此案件':'目前使用本機解析'
+  $('#compose').setAttribute('aria-busy',String(busy))
+  $('#waiting').hidden=!busy
+  $('#attachAI').hidden=!assist||!provider?.vision||busy
+  $('#pendingImage').hidden=!aiImage||busy
+  if(aiImage)$('#imageThumb').src=aiImage;else $('#imageThumb').removeAttribute('src')
+  input.readOnly=busy
+  $('#storeNote').textContent=assist?'AI 對話已開啟':'資料留在此瀏覽器'
+  $('#message').placeholder=assist?'問 AI、補充現場條件，或接著試算…':'描述需求、調整條件，或問「如果…」'
+  resizeInput()
+}
+function cancelAI(restore=false){
+  const ticket=aiTicket
+  aiTicket=null
+  if(ticket){
+    ticket.controller.abort()
+    if(restore&&ticket.selected===project()&&!input.value){input.value=ticket.text;aiImage=ticket.image}
+  }
+  busy=false
+  paintMode()
+}
+function resetAI(){
+  aiGeneration++;assist=false;aiImage='';provider=null
+  cancelAI()
+}
+async function callAI(data,controller){
+  const headers={'Content-Type':'application/json','X-Freeform-Opt-In':'yes'}
+  if(data.image)headers['X-Freeform-Image']='once'
+  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])
+  const response=await fetch('/api/assist',{method:'POST',headers,body:JSON.stringify(data),
+    cache:'no-store',redirect:'error',signal})
+  const body=await response.json()
+  if(!response.ok)throw Error(body.error)
+  return AI.proposal(body,data.text)
+}
+function settings(info){
+  const active=assist
+  const title=active?'AI 對話設定':'開啟 AI 對話'
+  const labels=[
+    ['模型',info.model],['服務',info.origin],['適用範圍','目前案件，切換或重新整理後關閉']
+  ]
+  const imageNote=info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
+  dialog(title,`<div class="aiOptions">
+    <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    <p>每次自由輸入會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態和待補條件。金額包含在數值中。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
+    <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
+    <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
+    <div class="row wrap spaced"><button type="button" class="outline" id="probe">測試連線</button><span id="probeResult" role="status"></span></div>
+    <div class="endrow">${active?action('stopAI','關閉 AI','','outline'):action('close','取消')}<button class="solid" id="optIn">${icon('Check',16)}${active?'儲存設定':'同意並開啟'}</button></div>
+  </div>`)
+  const history=$('#historyOpt'),toggle=$('#optIn'),probe=$('#probe'),notice=$('#probeResult')
+  const preview=()=>{$('#aiPacket').textContent=JSON.stringify(AI.packet(project(),'',history.checked).context,null,2)}
+  history.onchange=preview;preview()
+  toggle.onclick=()=>{
+    withHistory=history.checked;assist=true;provider=info;paintMode();close()
+    toast('已開啟 '+info.model+'。新條件會先進入試算。')
+  }
+  probe.onclick=async()=>{
+    const controller=new AbortController()
+    box.addEventListener('close',()=>controller.abort(),{once:true})
+    probe.disabled=true;notice.textContent='正在測試…'
+    try{
+      const reply=await callAI({text:'討論自走車規劃，請簡述為什麼需要確認回程時間。'},controller)
+      notice.textContent='連線成功 · '+reply.answer.slice(0,100)
+    }catch(e){notice.textContent=aiMessage(e)}
+    finally{probe.disabled=false}
   }
 }
-if(provider){
-  const mode=$('#mode');mode.tabIndex=0;mode.setAttribute('role','button')
-  mode.style.cursor='pointer';mode.title='設定模型輔助'
-  mode.onclick=modelDialog;mode.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();modelDialog()}}
+function modelDialog(){
+  if(busy)return toast('AI 正在處理訊息，可先按「停止」。')
+  if(assist)return settings(provider)
+  const generation=++aiGeneration
+  dialog('連接 AI','<p id="checkingAI" role="status">正在檢查服務設定…</p>')
+  const checking=$('#checkingAI')
+  ;(async()=>{
+    let info={status:'offline'}
+    if(/^https?:$/.test(location.protocol)){
+      try{
+        const r=await fetch('/api/ai/status',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000)})
+        info=r.ok?await r.json():{status:'offline'}
+      }catch{info={status:'unreachable'}}
+    }
+    if(!box.open||!checking.isConnected||generation!==aiGeneration)return
+    if(info?.status==='ready'&&info.origin&&info.model)return settings(info)
+    const reasons={
+      offline:['此版本只提供本機試算','單檔或靜態網頁無法保管模型金鑰。請使用設有 AI 服務的網站，或在電腦上用 npm start 執行專案。'],
+      unconfigured:['尚未設定模型服務','請由網站管理者在伺服器設定 OpenAI 金鑰。若在本機使用，也可依專案說明連接 Ollama。請勿將金鑰貼進對話。'],
+      login:['登入後即可檢查使用權限','這個網站只讓獲授權的帳號使用付費模型。登入後回到這裡，再按一次「連接 AI」。'],
+      restricted:['這個帳號尚未開通','付費模型只提供給網站管理者指定的帳號。'],
+      unreachable:['暫時連不到 AI 服務','請稍後再試，或繼續在本機試算。']
+    }
+    const [title,detail]=Object.hasOwn(reasons,info?.status)?reasons[info.status]:reasons.unreachable
+    dialog('連接 AI',`<div class="aiOptions"><div class="aiTitle">${icon('Cpu',22)}${title}</div>
+      <p>${detail}</p><p class="muted">目前使用本機規則，沒有傳送案件內容。</p>
+      <div class="endrow">${action('close','繼續本機試算','','outline')}${info?.status==='login'?'<a href="/signin-with-chatgpt?return_to=%2F" class="solid aiSignIn" target="_top">用 ChatGPT 登入</a>':action('model','重新檢查','','solid')}</div></div>`)
+  })()
+}
+async function pickAIImage(file) {
+  if(!file||!assist||busy||!provider.vision)return
+  const gen=aiGeneration,selected=project()
+  let image
+  try{
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>16e6)throw Error()
+    image=await createImageBitmap(file)
+    if(!assist||gen!==aiGeneration||selected!==project()||busy)return
+    const cv=document.createElement('canvas'),r=Math.min(1,1280/Math.max(image.width,image.height))
+    cv.width=Math.max(1,Math.round(r*image.width));cv.height=Math.max(1,Math.round(r*image.height))
+    const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height)
+    ctx.drawImage(image,0,0,cv.width,cv.height)
+    const jpeg=cv.toDataURL('image/jpeg',.80)
+    if(jpeg.length>2400000)throw Error()
+    aiImage=jpeg;paintMode();input.focus()
+    if(!input.value){input.value='請看這張圖，哪些現場條件會影響搬運規劃？';resizeInput()}
+  }catch{toast('請選用 16 MB 以內的 JPG、PNG 或 WebP 圖片。')}
+  finally{image?.close()}
+}
+async function submitMessage(text){
+  if(busy)return
+  if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
+  const invalid=all('#live [data-field]').find(el=>!el.checkValidity())
+  if(invalid){input.value=text;resizeInput();invalid.reportValidity();return}
+  const selected=project(),last=latest(),snapshot=JSON.stringify(state())
+  const ticket={text,selected,image:aiImage,controller:new AbortController()}
+  const current=()=>aiTicket===ticket&&assist&&project()===selected&&latest()===last&&JSON.stringify(state())===snapshot
+  aiTicket=ticket;busy=true;aiImage=''
+  $('#pendingText').textContent=text;paintMode()
+  try{
+    const data=AI.packet(selected,text,withHistory)
+    if(ticket.image)data.image=ticket.image
+    const result=await callAI(data,ticket.controller)
+    if(!current())return
+    const turn=AI.turn(last,text,result,provider.model,!!ticket.image)
+    aiTicket=null;busy=false;paintMode();record(turn)
+  }catch(e){
+    if(current()){
+      cancelAI(true)
+      toast(aiMessage(e)+' 草稿未變動，可重送或關閉 AI。')
+    }
+  }finally{
+    if(aiTicket===ticket){cancelAI(true);toast('條件已變更，已略過這次回覆。')}
+  }
 }
 function dialog(title,html,wide=''){
   box.className=wide
@@ -795,7 +932,7 @@ function manage(id){
 function help(){
   dialog('使用指南',`<div class="help">
     <h3>從一句話開始</h3><p>「客戶要自走車每小時 20 趟，會議說一趟 150 秒。」可以直接補數字，也能在案件資料裡改來源。</p>
-    <h3>試算或修改</h3><p>「如果 26 趟呢？」先比較，不會改動草稿。「客戶確認改成 26 趟」會直接更新。可以按上一步還原。</p>
+    <h3>試算或修改</h3><p>「如果 26 趟呢？」先比較，不會改動草稿。本機模式下，「客戶確認改成 26 趟」會直接更新。可以按上一步還原。</p>
     <h3>接續試算</h3><p>「再多六趟」會加在目前情境上。「客戶確認再多六趟」則從草稿增量。指定另一個總量時請說「改成 26 趟」。</p>
     <h3>反向設計</h3><p>試試「如果多 6 趟，但我不想多買一台車」。回答「上下料 40 秒」就能查看該段的目標。這些時間是待驗證的試算，按套用才會改草稿。</p>
     <h3>用圖面補距離</h3><p>按迴紋針加入 JPG、PNG 或 WebP。在圖上點兩個位置定比例，拖動 A、B，再加上轉折。系統不會自動辨識設備。</p>
@@ -803,7 +940,8 @@ function help(){
     <h3>另存與比較</h3><p>把一台車改善裝卸和兩台車的條件分別另存。在「比較方案」選完整方案或合併部分數值。「挑選方案」會把需求和預留比例統一，再依產能、台數、投資或回收期排序。</p>
     <h3>試算尖峰</h3><p>從「工具」開啟，可選均勻到單、前十分鐘集中到單或貼上整點後的到單秒數。工站共用與固定停機可分別調整。</p>
     <h3>影片計時與立體草圖</h3><p>在本機使用固定鏡位的一趟影片，依畫面變化建議分段，人工核對後帶回試算。立體草圖可旋轉查看，定比例後可說「把 B 站往左移兩公尺」。未完成工程驗證前不提供動作播放。</p>
-    <h3>資料留在這裡</h3><p>本機模式使用中文規則辨識條件，未接雲端模型。清除瀏覽器資料會清除案件。請定期匯出 JSON，分享前確認底圖及歷史對話可供對方閱讀。</p>
+    <h3>連接 AI</h3><p>按輸入框旁的「連接 AI」，確認服務與傳送內容後開啟。僅作用於這個案件。AI 產生的數字須核對後套用。使用「AI 附圖」的圖片只會隨下一則訊息送出。一般迴紋針加入的底圖留在本機。</p>
+    <h3>資料與備份</h3><p>本機模式使用中文規則辨識條件。清除瀏覽器資料會清除案件。請定期匯出 JSON，分享前確認底圖及歷史對話可供對方閱讀。</p>
     <h3>載入獨立範例</h3><div class="row wrap">${E.examples.map(([name],i)=>action('example',name,'','outline',i)).join('')}</div></div>`)
 }
 
@@ -815,7 +953,10 @@ function act(id,param=''){
   const p=project()
   if(id!=='tools')toggleTools(false)
   switch(id){
-    case 'consent':if(provider){assist=!assist;$('#mode').textContent=assist?'模型輔助':'本機解析';close()}break
+    case 'cancelAI':cancelAI(true);break
+    case 'stopAI':resetAI();close();toast('已關閉 AI，接下來只用本機規則。');break
+    case 'pickAI':$('#visionUpload').click();break
+    case 'clearAI':aiImage='';paintMode();break
     case 'sidebar':showNav(matchMedia('(max-width:840px)').matches?!document.body.classList.contains('nav-open'):document.body.classList.contains('nav-hidden'));break
     case 'new':add(E.newCase());input.focus();break
     case 'example':close();add(E.newCase('',+param));break
@@ -862,7 +1003,7 @@ function act(id,param=''){
     case 'print':close();window.print();break
   }
 }
-$('#tools').innerHTML=[...(provider?[['model','模型輔助','Sparkles']]:[]),['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
+$('#tools').innerHTML=[['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
 document.addEventListener('click',e=>{
   if(!e.target.closest('#tools,[data-act="tools"]'))toggleTools(false)
   const b=e.target.closest('button[data-act]')
@@ -873,6 +1014,7 @@ document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!box.open&&!e.target.matches('input,textarea')){e.preventDefault();history(e.shiftKey?1:-1)}
 })
 $('#search').oninput=listProjects
+$('#visionUpload').onchange=e=>{pickAIImage(e.target.files[0]);e.target.value=''}
 $('#upload').onchange=e=>{imageFile(e.target.files[0]);e.target.value=''}
 $('#import').onchange=e=>{importFile(e.target.files[0]);e.target.value=''}
 $('#thread').oninput=e=>{if(e.target.matches('#live [data-field]'))updateScenario(e.target)}
@@ -883,6 +1025,5 @@ input.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&e.keyCode!==229&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();$('#compose').requestSubmit()}
 })
 box.addEventListener('close',()=>{if(!box.open){stopVideo();editor=null;trimImages(project())}})
-save();render();resizeInput()
+save();render();paintMode()
 })()
-
