@@ -1,6 +1,6 @@
 # v0.7 自主探索實測
 
-[線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site) · [回到 README](../README.md) · [計算程式](../dist/explore.js) · [自動測試](../tests/explore.test.cjs)
+[本機啟動教學](../README.md#用-codex-cli-試跑) · [計算程式](../dist/explore.js) · [自動測試](../tests/explore.test.cjs)
 
 ## 一句話比較四案
 

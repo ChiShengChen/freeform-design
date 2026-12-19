@@ -1,6 +1,6 @@
 # v0.5 案件記憶與主動設計實測
 
-在 [線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site) 打開「使用指南」，載入「A 倉至 B 線搬運」。以下皆為虛構需求。
+[在本機啟動 Freeform](../README.md#用-codex-cli-試跑) 後，打開「使用指南」，載入「A 倉至 B 線搬運」。以下皆為虛構需求。
 
 ## 怎麼知道提案有用
 

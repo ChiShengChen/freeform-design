@@ -1,6 +1,6 @@
 # 日搬運設計實測 · Freeform 0.9
 
-[線上試用](https://freeform-design-studio.deftshrew3.chatgpt.site) · [試算邏輯](../dist/daily.js) · [自動測試](../tests/daily.test.cjs) · [CLI 實測輸出](daily-cli.json)
+[本機啟動教學](../README.md#用-codex-cli-試跑) · [試算邏輯](../dist/daily.js) · [自動測試](../tests/daily.test.cjs) · [CLI 實測輸出](daily-cli.json)
 
 ## 從一句話開始
 

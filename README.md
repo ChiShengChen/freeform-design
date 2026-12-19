@@ -2,7 +2,50 @@
 
 用中文描述搬運需求，試算需要幾台車、每趟要省幾秒，或改走另一條路會差多少。先在對話裡比較方案，選好再套用到草稿。
 
-**[開啟線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site)** · [用 Codex CLI 對話](#用-codex-cli-試跑) · [26 秒 3D 錄影](#3d-動線模擬實機錄影) · [40 秒快速入門](#40-秒操作示範)
+**[在本機啟動](#用-codex-cli-試跑)** · [試一段對話](#實測對話) · [26 秒 3D 錄影](#3d-動線模擬實機錄影) · [40 秒快速入門](#40-秒操作示範)
+
+## 用 Codex CLI 試跑
+
+在終端機啟動 Freeform，再用瀏覽器操作。請用自己的 ChatGPT 帳號登入 Codex，無須設定 API 金鑰。**呼叫雲端模型會使用目前登入帳號的額度**，請勿把本機服務轉發到公網。
+
+### 1. 安裝與登入
+
+先準備 Git 和 [Node.js](https://nodejs.org/) 22 以上版本（含 npm）。第一次使用 [Codex CLI](https://developers.openai.com/codex/cli/) 時，在終端機執行下列指令，依瀏覽器提示登入。如果已安裝並登入，只需執行 `codex login status` 確認登入方式。
+
+```sh
+npm install -g @openai/codex
+codex login
+codex login status
+```
+
+### 2. 下載並啟動 Freeform
+
+```sh
+git clone https://github.com/ChiShengChen/freeform-design.git
+cd freeform-design
+npm run start:codex
+```
+
+專案本身不用執行 `npm install`。保持終端機開啟，在同一台電腦打開 <http://127.0.0.1:8080>。用完按 `Ctrl+C` 停止服務。下次只要在 `freeform-design` 目錄執行 `npm run start:codex`。
+
+### 3. 試第一個案件
+
+1. 打開「使用指南」，在「載入獨立範例」選「A 倉至 B 線搬運」。
+2. 點輸入框旁的「連接 AI」，確認服務顯示 **Codex CLI · OpenAI 雲端**。展開「查看會送出的案件內容」，可取消勾選最近四輪對話摘錄。
+3. 點「同意並開啟」。看到「AI 已開啟」後，試著問「如果變成 26 趟呢？但老闆不想買新車。」再對照 [實測對話](#實測對話)。切換案件或重新整理後需重新開啟 AI。
+
+**想先試算、不用模型額度？** 下載專案後，直接用瀏覽器開啟本機的 `dist/index.html`，跟著 [三分鐘案例](#三分鐘走完一個案例) 操作，無須安裝 Codex 或登入。CLI 版的「測試連線」可以略過，按一次會呼叫一次模型。
+
+<details>
+<summary>排查啟動問題與選擇模型</summary>
+
+- **找不到 Codex**　先在啟動 Freeform 的同一個終端機執行 `codex --version` 和 `codex login status`。若尚未登入，執行 `codex login`。
+- **連接埠已被占用**　執行 `npm run start:codex -- --port 8081`，改開 <http://127.0.0.1:8081>。瀏覽器會依連接埠分開儲存案件。
+- **只有本機試算**　確認啟動指令是 `npm run start:codex`，並使用終端機顯示的網址。直接開啟 `dist/index.html` 或離線單檔只支援本機規則。
+- **指定模型**　可設定 `FREEFORM_CODEX_MODEL` 指定帳號可用的模型。CLI 模式支援文字與單張 AI 附圖，圖片需搭配支援圖片輸入的模型。
+- 每輪在暫存目錄獨立執行 `codex exec`，由 Freeform 提供案件上下文。CLI 使用唯讀沙箱，停用 shell、網路搜尋、外掛和使用者自訂工具，忽略專案說明。
+
+</details>
 
 > **如果 26 趟呢？**
 >
@@ -70,7 +113,7 @@
 
 ### 關鍵追問與工時波動
 
-**v0.6 先問會改變結論的問題。** 以每小時 26 趟為例，若工時剛好壓到 138.4 秒，整小時只剩 1.6 秒。每趟只要多花 1 秒，一小時就少完成 1 筆。點開「工時壓力測試」可以直接比較。線上版使用瀏覽器內的中文規則，完整的自由對話可在自己的電腦開啟 Codex CLI。
+**v0.6 先問會改變結論的問題。** 以每小時 26 趟為例，若工時剛好壓到 138.4 秒，整小時只剩 1.6 秒。每趟只要多花 1 秒，一小時就少完成 1 筆。點開「工時壓力測試」可以直接比較。這項試算可直接在瀏覽器完成。
 
 ### 跟著範例試一次
 
@@ -101,39 +144,7 @@
 
 影片示範本機規則。`00:04` 比較趟數　`00:14` 選擇繞行路線　`00:24` 補實測、核對來源　`00:35` 匯出摘要
 
-## 用 Codex CLI 試跑
-
-先安裝 **Node.js 22 以上版本** 和 **Codex CLI**。下載此私有專案需要讀取權限，下載後無須執行 `npm install`。已有專案副本的話，直接在專案目錄執行 `codex login status`。
-
-```sh
-git clone https://github.com/ChiShengChen/freeform-design.git
-cd freeform-design
-codex login status
-```
-
-若尚未登入，執行 `codex login`，使用 ChatGPT 帳號登入。接著啟動本機服務。
-
-```sh
-npm run start:codex
-```
-
-1. 在同一台電腦開啟 [http://127.0.0.1:8080](http://127.0.0.1:8080)，選「A 倉至 B 線搬運」。
-2. 按輸入框旁的「連接 AI」，確認服務顯示 **Codex CLI · OpenAI 雲端**。展開「查看會送出的案件內容」，可取消勾選最近四輪對話摘錄。
-3. 按「同意並開啟」，看到「AI 已開啟」後，逐句輸入下方案例。切換案件或重新整理後，須重新開啟 AI。
-
-**CLI 模式支援文字對話與單張 AI 附圖**，沿用 CLI 登入，無須另外填 API 金鑰。推論在 OpenAI 雲端執行，會使用登入帳號的額度。「測試連線」可略過，點一次會用虛構需求呼叫一次模型。
-
-<details>
-<summary>選擇模型、排查連線及關閉服務</summary>
-
-- 預設使用 CLI 的預設模型。可設定 `FREEFORM_CODEX_MODEL` 指定帳號可用的模型。v0.4 實測使用 `codex-cli 0.172.0-alpha.2` 和 `gpt-6.3-astra`。
-- 若只看到本機試算，請確認目前網址是本機服務，且啟動指令含 `start:codex`。若連線失敗，先在同一個終端機檢查 `codex --version` 和 `codex login status`。
-- 每輪在暫存目錄獨立執行 `codex exec`，由 Freeform 提供案件上下文。CLI 使用唯讀沙箱，停用 shell、網路搜尋、外掛和使用者自訂工具，忽略專案說明。
-- 請在可信任的單人電腦執行，勿將服務轉發到公網。按 `Ctrl+C` 可停止服務。切換啟動模式前先停止舊服務，以免占用同一個連接埠。
-
-</details>
-
-### 實測對話
+## 實測對話
 
 同一份草稿維持 1 台車、每小時 20 趟。前兩句由 Codex CLI 理解，瀏覽器負責驗證數值並執行工具。
 
@@ -159,7 +170,7 @@ npm run start:codex
 
 ## 三分鐘走完一個案例
 
-開啟 [線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site)，或關閉 AI，從「使用指南」載入「A 倉至 B 線搬運」。這段可以跟著影片操作。
+在下載的專案中開啟 `dist/index.html`，或在 [本機 CLI 版](#用-codex-cli-試跑) 保持 AI 關閉。從「使用指南」載入「A 倉至 B 線搬運」，跟著 [40 秒影片](#40-秒操作示範)操作。
 
 | 依序輸入或點選 | 預期結果 |
 | --- | --- |
@@ -234,7 +245,7 @@ npm run start:codex
 
 ## 其他啟動方式
 
-以下指令在專案目錄執行。使用本機服務時，開啟 [http://127.0.0.1:8080](http://127.0.0.1:8080)。需要模型時，再按「連接 AI」核對服務與送出內容。
+以下指令在專案目錄執行。使用本機服務時，開啟 <http://127.0.0.1:8080>。需要模型時，再按「連接 AI」核對服務與送出內容。
 
 <details>
 <summary>本機規則與離線單檔</summary>
