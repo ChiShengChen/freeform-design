@@ -325,3 +325,18 @@ test('versioned clients load the same daily contract and the worker serves it wi
   const html=fs.readFileSync(require.resolve('../dist/index.html'),'utf8')
   assert.match(html,/advisor\.js[\s\S]*daily\.js[\s\S]*assist\.js[\s\S]*flow\.js[\s\S]*app\.js/)
 })
+
+test('the trial and printed summary distinguish fleet idle time from a saturated shared station',()=>{
+  const p=start(brief+'，每趟最多 2 箱，交接站 112.5 秒')
+  assert.match(last(p).detail,/交接站已滿載/)
+  const trial=say(p,'試算 B')
+  assert.match(trial.lead,/交接站已滿載/)
+  const accepted=say(p,'套用到草稿')
+  const [lead,detail]=E.describe(accepted.s)
+  assert.match(lead,/沒有時間緩衝/)
+  assert.match(detail,/交接站每小時最多 32 趟.*車輛合計還有 40 分鐘空檔/)
+  const near=start(brief+'，每趟最多 2 箱，交接站 111 秒')
+  assert.match(say(near,'試算 B').lead,/剩餘時間不足一趟/)
+  const spare=start(brief+'，每趟最多 2 箱，交接站 100 秒')
+  assert.match(say(spare,'試算 B').lead,/每小時還能接 4 趟/)
+})

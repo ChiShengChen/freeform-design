@@ -163,6 +163,8 @@
         (c.byCost?'按已填金額比較，估計 '+money(r.cost)+'。':'依所需台數排序，同台數優先少併箱。')+
         (c.possible.some(x=>!x.n)?'缺工時的方案尚未排名。':'')+
         (v.setup==null&&c.byCost?'未含建置費。':'')
+      if(v.station&&Math.floor(3600/v.station+1e-9)===r.q)
+        t.detail+=Math.abs(r.q*v.station-3600)<1e-8?'交接站已滿載，沒有時間緩衝。':'交接站剩餘時間不足一趟。'
     }else if(v.budget&&c.possible.some(x=>x.n&&!x.cost)){
       t.lead='先看預算能接受的最高單價。'
       t.detail='未報價的配置先保留，確認單價後再判斷能否採用。'

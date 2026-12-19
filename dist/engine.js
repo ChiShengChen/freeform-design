@@ -406,6 +406,16 @@
     else if(a.n===1)title='一台車夠用，每小時還有 '+duration(a.delta)+'餘裕。'
     if(arm)title=title.replace('一台車','一台手臂')
     if(a.estimated && v.wait==null && a.q<=a.max && a.limit-a.c<10)title='每'+u+'只剩 '+fmt(Math.max(0,floor1(a.limit-a.c)),1)+' 秒可等待，超過就會趕不上。'
+    if(s.dailyPlan?.station&&a.q<=a.max){
+      const station=s.dailyPlan.station,slots=Math.floor(3600/station+1e-9),free=Math.max(0,3600-a.q*station)
+      if(slots<=a.per*a.n){
+        const extra=slots-a.q
+        const status=free<1e-8?'交接站已滿載，沒有時間緩衝。':extra===0?'交接站剩餘時間不足一趟。':'交接站每小時還能接 '+fmt(extra)+' 趟。'
+        return [lead+'可負擔平均需求。'+status,
+          '交接站每小時最多 '+fmt(slots)+' 趟，需求 '+fmt(a.q)+' 趟。'+
+          '車輛合計還有 '+duration(Math.max(0,a.delta))+'空檔。請另核對尖峰排隊。']
+      }
+    }
     const need=a.min&&a.min>a.n?'按整'+u+'計算至少需 '+a.min+' 台，或將每'+u+'縮到約 '+fmt(floor1(a.limit))+' 秒內。':
       '每小時最多 '+fmt(a.max)+' '+u+'，若訂單集中仍可能排隊。'
     return [title,(a.estimated?'依距離推算，':'')+fmt(a.q)+' '+u+'共需 '+duration(a.total)+'。'+need]
