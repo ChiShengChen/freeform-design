@@ -588,3 +588,86 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
   .dayStart button{width:100%}
   .dailyPrices{grid-template-columns:minmax(0,1fr);gap:9px}
 }
+
+/* Measured route player */
+dialog.motion{width:min(1110px,calc(100% - 22px));max-height:94dvh}
+.motion .modal-body{padding:14px 21px}
+.simTop{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:.86rem;color:var(--soft);margin:0 0 12px}
+.simTop strong{background:var(--light);color:var(--deep);padding:3px 11px;border-radius:8px}
+.simGrid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px}
+.simMain,.simSide{min-width:0}
+.simStage{position:relative;overflow:hidden;border-radius:14px 14px 0 0;background:#eef5f2}
+#simScene{cursor:grab;touch-action:pan-y;user-select:none;min-height:96px}
+#simScene:active{cursor:grabbing}
+#simScene svg{width:100%;height:auto}
+.simCam{display:flex;gap:4px;position:absolute;right:9px;top:9px}
+.simCam .smallbtn,.simPresets .smallbtn,#simSeek button{min-height:32px;font-size:.81rem;padding:3px 10px}
+#simPosition{position:absolute;left:12px;top:10px;padding:3px 9px;border-radius:8px;font-size:.86rem;background:#1e3935;color:white}
+.simControls{display:flex;align-items:center;gap:7px;border:1px solid var(--line);padding:7px 9px;border-radius:0 0 14px 14px}
+.simControls select{padding:6px 28px 6px 9px;font-size:.86rem}
+.simControls input{flex:1;min-width:45px}
+.simControls output{font-size:.85rem;white-space:nowrap;min-width:92px;color:var(--ink)}
+#simError{color:#a53a23;font-size:.94rem;background:#fff2ea;padding:14px;border-radius:0 0 12px 12px}
+#simFleet{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr));gap:7px;margin:10px 0}
+#simFleet>div{display:grid;grid-template-columns:auto 1fr;column-gap:8px;padding:7px 10px;background:var(--sub);border-radius:9px;align-items:center;font-size:.86rem;line-height:1.45}
+#simFleet>div.queued{background:#fff3df;color:#8c510f}
+#simFleet b{grid-row:span 2;color:#fff;padding:3px 6px;border-radius:6px;font-size:.81rem}
+#simFleet small{font-size:.81rem}
+#simNote{font-size:.88rem;color:#425c54}
+#simNote strong{color:var(--deep)}
+.simFacts{display:flex;flex-wrap:wrap;gap:4px 15px;padding:10px 0 0}
+.simFacts b{color:var(--ink)}
+.simSide{padding-left:19px;border-left:1px solid var(--line)}
+#simStats{display:grid;grid-template-columns:1.15fr 1fr;gap:8px;padding:13px;background:#e8f6ef;border-radius:13px;color:#325c51;font-size:.82rem;align-items:center}
+#simStats:empty{display:none}
+#simStats span,#simStats b,#simStats strong{display:block}
+#simStats strong{font-size:1.85rem;line-height:1.4;color:var(--deep)}
+#simStats small{font-size:.94rem;color:var(--deep)}
+#simStats p{margin:0;grid-column:1/-1;font-weight:600}
+#simStats p.shortfall{color:#993511}
+.simFields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.simFields label{font-size:.84rem;min-width:0}
+.simFields small{font-size:.78rem}
+.simFields input[type=number]{width:100%;font-size:1rem;padding:6px 10px;margin-top:3px}
+.simFields input:invalid{border-color:#c45f47}
+.simPresets{margin-top:12px;gap:6px}
+#simExtra{padding:10px 0;margin-top:13px;border-block:1px solid var(--line);font-size:.88rem}
+.motion summary{cursor:pointer;color:var(--green);font-weight:550}
+.simActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.simActions button{flex:1;font-size:.88rem;white-space:nowrap}
+.simCaveat{font-size:.82rem;color:var(--soft);border-top:1px solid var(--line);padding:11px 0 0;margin-top:16px}
+.simCaveat details{margin-top:5px}
+@media(max-width:900px){
+  .simGrid{grid-template-columns:1fr;gap:12px}
+  .simSide{padding-left:0;border:0}
+  .simFields{grid-template-columns:repeat(4,1fr)}
+  .motion .modal-body{padding:11px 13px}
+  .motion .simTop{font-size:.8rem;margin-bottom:9px}
+  .simMain{display:contents}
+  .simStage{grid-row:1}
+  .simControls,#simError{margin-top:-12px}
+  #simNote{order:2}
+  #simFleet{margin:0;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+  #simNote:empty,#simFleet:empty{display:none}
+}
+@media(max-width:560px){
+  dialog.motion{width:calc(100% - 10px);max-height:96dvh}
+  .motion .modal-body{padding:10px}
+  .motion .simTop{gap:4px 7px;font-size:.76rem}
+  .simFields{grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:8px}
+  #simExtra{font-size:.87rem}
+  .simCam{right:4px;top:4px}
+  .simCam .smallbtn{padding:2px 7px;min-height:26px;font-size:.75rem}
+  #simPosition{top:5px;left:6px;font-size:.73rem}
+  #simScene svg{min-height:178px}
+  .simControls{display:grid;grid-template-columns:auto auto 1fr auto;gap:3px 6px;padding:4px 7px 8px}
+  .simControls input{grid-column:1/-1;grid-row:1;margin:2px 0;height:24px}
+  .simControls output{font-size:.79rem}
+  .simControls #simPlay{padding:0 9px}
+  #simFleet{grid-template-columns:repeat(2,1fr);gap:4px}
+  #simFleet>div{padding:6px 7px;column-gap:6px;font-size:.8rem}
+  #simFleet small{font-size:.74rem}
+  #simSeek .muted{font-size:.78rem}
+  #simStats{padding:10px 14px}
+  .simCaveat{font-size:.8rem}
+}

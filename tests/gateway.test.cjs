@@ -90,7 +90,7 @@ const headers=origin=>({'Content-Type':'application/json','Origin':origin,'X-Fre
 test('loopback gateway checks same-origin, one-shot image opt-in, body bounds and files before model calls',async t=>{
   let calls=0
   const url=await start(t,cloud,async()=>{calls++;return reply(plain)})
-  for(const path of ['/','/assist.js','/app.js','/api/ai/status']){
+  for(const path of ['/','/assist.js','/app.js','/motion.js','/warehouse.js','/playback.js','/api/ai/status']){
     const r=await fetch(url+path)
     assert.equal(r.status,200);assert.ok(!(await r.text()).includes(cloud.key))
   }
@@ -128,6 +128,11 @@ test('compiled worker separates public assets from authorized model calls and en
     calls++;return reply(proposal)
   })
   assert.equal((await get('/')).status,200)
+  for(const path of ['/motion.js','/warehouse.js','/playback.js']){
+    const asset=await get(path)
+    assert.equal(asset.status,200)
+    assert.match(asset.headers.get('Content-Type'),/javascript/)
+  }
   assert.equal((await get('/server/index.js',auth)).status,404)
   assert.equal((await (await get('/api/ai/status',auth,{OPENAI_API_KEY:'x'})).json()).status,'unconfigured')
   assert.equal((await (await get('/api/ai/status')).json()).status,'login')

@@ -405,7 +405,7 @@
       next.decisions=turn.decisions
       return D.finish(project,next)
     }
-    if(turn.scene||turn.layoutTrial){
+    if(turn.motion||turn.scene||turn.layoutTrial){
       turn.guard=M.recall(project).rules
       return turn
     }

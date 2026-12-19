@@ -474,7 +474,7 @@
     const goal=p.tool==='finance'||follow?'finance':designMode?'design':'capacity'
     const hold=(lead,detail,extras={})=>makeTurn(base,msg,{lead,detail,trial:open||null,ask:null,goal,...extras})
     if(p.errors.length)return hold('需要釐清一個數值。',p.errors[0],{ask:answering?prev.ask:null,lastField:prev?.lastField})
-    if(p.tool==='check')return hold('目前沒有通過驗證的 3D 版本。','路線圖只供規劃。節拍、碰撞和動作都需經過工程驗證，這版不開放播放。')
+    if(p.tool==='check')return hold('目前沒有通過驗證的現場模型。','輸入「3D 動線模擬」可試算已標定路線的轉彎與等候。現場節拍、碰撞和動作仍需工程驗證。')
     if(p.tool==='data'||p.tool==='report')return {command:p.tool}
     if(p.route==='中央通道'&&state.blocked&&!/開放|解封|解除/.test(msg))return hold('中央走道仍標記為封閉。','確認現場已開放後，可說「中央已解封，走中央」。',{tool:'layout'})
     let isTrial=!!(p.trial || designMode || (open&&!p.direct))

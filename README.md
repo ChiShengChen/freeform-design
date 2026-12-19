@@ -2,11 +2,24 @@
 
 用中文描述搬運需求，試算需要幾台車、每趟要省幾秒，或改走另一條路會差多少。先在對話裡比較方案，選好再套用到草稿。
 
-**[開啟線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site)** · [用 Codex CLI 對話](#用-codex-cli-試跑) · [看 40 秒影片](#40-秒操作示範) · [查看 v0.9 日搬運實測](docs/daily-planning.md)
+**[開啟線上試算](https://freeform-design-studio.deftshrew3.chatgpt.site)** · [用 Codex CLI 對話](#用-codex-cli-試跑) · [看 40 秒影片](#40-秒操作示範) · [看 v1.0 模擬條件與測試](docs/motion.md)
 
 > **如果 26 趟呢？**
 >
 > 在「A 倉至 B 線搬運」範例輸入這句。原案是每小時 20 趟，1 台車每趟 150 秒，還有 10 分鐘餘裕。改成 26 趟就差 5 分鐘。再問「不加車怎麼辦？」就能看到單趟目標要縮到 **138.4 秒以內**。草稿仍保留 20 趟。
+
+### v1.0 讓三台車跑同一條路
+
+輸入 **「3D 範例」**，按「播放」。點 **「跳到等車」**，時間會停在 38.36 秒。01 號已經交完貨，03 號還在往 B 站開，01 號得再等 2.25 秒才能倒退回 A。
+
+![三台自走車共用通道，在 B 站等待交貨、淨空與回程](docs/media/freeform-motion.gif)
+
+這條範例路線單程 33.64 m，含 4 個圓弧彎。各車獨立估算每小時能跑 **159 趟**，共用一條通道和兩端工位後能完成 **143 趟**。點「試試半徑 3 m」，第 2 段會標紅，因為兩個彎共用的直線只容得下 2.28 m 半徑。按「還原參數」即可恢復。
+
+- **看自己的圖**　在「看圖設計」確認設備、禁行區與 A、B 站，點兩點定比例。選好候選路線，按「3D 動線模擬」。也能沿用已定比例的 2D 佈局。
+- **試不同車數**　按「記錄到對話」，再問「如果 4 台呢？」。重播時使用當時的路線、參數和案件限制，原草稿的工時不變。
+
+[模型假設、車數對照與驗收方式](docs/motion.md) · 動圖使用相同的模擬資料，第一次等車時放慢播放。
 
 ### v0.9 日搬運設計
 
@@ -124,7 +137,7 @@ npm run start:codex
 
 **一小時跑得完，產線還要等多久？** 假設 26 筆訂單均勻分布在前 10 分鐘，1 台車，從空佇列開始，沒有共用工站、額外停機或預留。單趟從 150 秒縮到 138.4 秒後，完成量從 24 筆升到 26 筆，P95 等待仍有 **46.1 分鐘**。這個數字只計到開始服務，核對交貨期限還需要去程和卸料工時。
 
-[v0.9 日搬運設計實測](docs/daily-planning.md) · [v0.8 看圖設計實測](docs/visual-design.md) · [v0.7 自主探索實測](docs/exploration.md) · [v0.6 工時波動實測](docs/timing-review.md) · [v0.5 案件記憶實測](docs/case-memory.md) · [v0.4 對話紀錄](docs/conversation-trial.md) · [v0.3.1 的四次 CLI 測試](docs/codex-trial.md)
+[v1.0 動線模擬](docs/motion.md) · [v0.9 日搬運設計實測](docs/daily-planning.md) · [v0.8 看圖設計實測](docs/visual-design.md) · [v0.7 自主探索實測](docs/exploration.md) · [v0.6 工時波動實測](docs/timing-review.md) · [v0.5 案件記憶實測](docs/case-memory.md) · [v0.4 對話紀錄](docs/conversation-trial.md) · [v0.3.1 的四次 CLI 測試](docs/codex-trial.md)
 
 <details>
 <summary>哪些操作會使用模型？</summary>
@@ -172,7 +185,7 @@ npm run start:codex
 
 ## 計算與適用範圍
 
-這是前期方案試算工具。立體草圖可旋轉查看平面路徑，設備外形與高度僅供示意。尚未驗證轉彎、碰撞、機械動作或現場安全，也沒有 3D 模擬影片、多人群組和通知功能。
+這是前期方案試算工具。3D 播放根據平面資料檢查轉彎、車身留距和同一路線的通道占用。設備高度、站外候車及裝卸動作仍為示意，未驗證立體碰撞或現場安全。尚無多人群組、通知及模擬影片匯出。
 
 <details>
 <summary>車數、節拍、使用率與回收期怎麼算</summary>
@@ -220,7 +233,7 @@ npm run start:codex
 
 未設定模型環境變數時，執行 `npm start` 即可使用本機規則。也可以在下載的專案裡開啟 [dist/index.html](dist/index.html)，或把整個 `dist/` 作為靜態網站根目錄。
 
-要製作可獨立開啟的檔案，執行 `npm run offline`。輸出檔名為 `Freeform-Design-0.9.html`。單檔和純靜態網頁僅提供本機規則。
+要製作可獨立開啟的檔案，執行 `npm run offline`。輸出檔名為 `Freeform-Design-1.0.html`。單檔和純靜態網頁僅提供本機規則。
 
 </details>
 
