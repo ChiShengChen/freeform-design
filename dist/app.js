@@ -291,6 +291,8 @@ const AI=globalThis.FreeformAI
 const mode=$('#mode')
 let assist=false,busy=false,withHistory=true,provider=null,aiTicket=null,aiImage='',aiGeneration=0
 const errorText={
+  cli_missing:'未找到 Codex CLI，請在這台電腦安裝後重啟。',cli_login:'請先在本機執行 codex login。',
+  cli_failed:'Codex CLI 未完成推論。請確認版本、登入狀態與模型權限。',
   unavailable:'連不到模型服務。',unconfigured:'網站尚未設定模型金鑰。',login:'請先登入再開啟 AI。',restricted:'這個帳號未開放 AI。',
   forbidden:'請回到原網站，重新開啟 AI。',invalid_message:'請確認訊息為 1 到 2,000 個字。',invalid_image:'請重新選取圖片。',
   image_consent:'請重新確認是否附圖。',refused:'模型無法處理這項要求。',incomplete:'模型回覆不完整。',
@@ -330,10 +332,10 @@ function resetAI(){
   aiGeneration++;assist=false;aiImage='';provider=null
   cancelAI()
 }
-async function callAI(data,controller){
+async function callAI(data,controller,service=provider){
   const headers={'Content-Type':'application/json','X-Freeform-Opt-In':'yes'}
   if(data.image)headers['X-Freeform-Image']='once'
-  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(35000)])
+  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(service?.cli?80000:35000)])
   const response=await fetch('/api/assist',{method:'POST',headers,body:JSON.stringify(data),
     cache:'no-store',redirect:'error',signal})
   const body=await response.json()
@@ -346,7 +348,7 @@ function settings(info){
   const labels=[
     ['模型',info.model],['服務',info.origin],['適用範圍','目前案件，切換或重新整理後關閉']
   ]
-  const imageNote=info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
+  const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，只支援文字，會使用該帳號的額度。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
     <p>每次自由輸入會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態和待補條件。金額包含在數值中。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
@@ -368,7 +370,7 @@ function settings(info){
     box.addEventListener('close',()=>controller.abort(),{once:true})
     probe.disabled=true;notice.textContent='正在測試…'
     try{
-      const reply=await callAI({text:'討論自走車規劃，請簡述為什麼需要確認回程時間。'},controller)
+      const reply=await callAI({text:'討論自走車規劃，請簡述為什麼需要確認回程時間。'},controller,info)
       notice.textContent='連線成功 · '+reply.answer.slice(0,100)
     }catch(e){notice.textContent=aiMessage(e)}
     finally{probe.disabled=false}

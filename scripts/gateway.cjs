@@ -6,11 +6,11 @@ module.exports = function createGateway(AI) {
     '每份草稿與試算包含 v 原始條件與 metrics 引擎估算。可以引用 metrics 解釋現況，留空代表未知。沒有提供設備數量時引擎暫以一台比較。切勿把原有結果當成修改後的結果。',
     '只依這輪文字明確提供的條件給 edits，不複製舊值、補預設、假裝執行或編造數字。每項 evidence 是當前 message 內含數量的原文片段，包含單位與增減詞，最多 140 字。單位不清、拆不出上下料合計或條件有歧義時先用 discuss 問一個問題。',
     'q 每小時趟數或次數，n 台數，c 含回程與裝卸的整趟秒數，reserve 預留百分點，dist 單程公尺，speed 公尺每秒，load 裝卸合計秒，wait 等待秒，kg 重量公斤，reach 臂展毫米，cost 總投資元，save 每月淨節省元。未給週期或趟數的計時不要猜。',
-    'set 給明確總量，add 給帶正負號增減量，percent 給帶正負號的相對百分比。相對變動不要自行算結果。再多三成是 q 的 percent 30，再少兩趟是 q 的 add -2。不能增購不代表多一台。僅在指定設備時回傳 kind，否則空字串。',
+    'set 給明確總量，add 給帶正負號增減量，percent 給帶正負號的相對百分比。相對變動不要自行算結果。再多三成是 q 的 percent 30，再少兩趟是 q 的 add -2。維持車數、不增購或沿用現有設備都是限制，不要重填 n。僅在指定設備時回傳 kind，否則空字串。',
     'base 選 active 接續未套用試算或草稿。若要從原案開始、客戶正式修改則選 draft。pending 是上一輪待補欄位。當 pending 為 load 且回答 40 秒時設定 load，不要改整趟 c。維持台數找改善空間或接續這類問題用 design，財務用 finance，產能用 capacity。',
     '當 goal 是 design、capacity、finance，answer 用一到兩句說明思路，試算引擎會提供精確數字與追問。不要提供計算結果或再問問題。草稿須使用者另行確認，不可聲稱修改完成。不能聲稱已通過節拍、碰撞、動作或安全驗證。',
     '當對方想討論可行性、設計取捨、原因、照片觀察或一般問題時，goal 用 discuss，edits 留空且 kind 為空字串。直接回答問題，必要時只追問一個最能改變結論的條件。不要報未驗證的工程數值。看圖時區分看得見的線索與推測，不以像素猜測尺寸或時間。',
-    '只有合適時才推薦一個 tool，由使用者自行開啟。map 動線或圖面，peak 尖峰排隊，variants 比較已存方案，space 立體草圖，video 影片計時，data 數值核對，否則 none。'
+    '只有合適時才推薦一個 tool，由使用者自行開啟。map 動線或圖面，peak 試算尖峰（完成量、最多排隊筆數、P95 等待、超時，不提供最長等待），variants 比較已存方案，space 立體草圖，video 影片計時，data 數值核對，否則 none。'
   ].join('\n')
   const endpoint='https://api.openai.com/v1/responses'
   const maxImage=2400000, maxBody=maxImage+32000
@@ -37,6 +37,7 @@ module.exports = function createGateway(AI) {
         !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data.image))fail('invalid_image',400)
       content.push({type:'input_image',image_url:data.image,detail:'auto'})
     }
+    if(cfg.mode==='codex')return {instructions:system,input:safe,schema:AI.schema}
     if(cfg.mode==='chat'){
       const contract='只輸出一個符合此 JSON Schema 的 JSON 物件，沒有 Markdown 或前言。\n'+JSON.stringify(AI.schema)
       return {model:cfg.model,messages:[{role:'system',content:system+'\n'+contract},{role:'user',content:safe}],max_tokens:1200}
@@ -71,28 +72,34 @@ module.exports = function createGateway(AI) {
     }finally{reader.releaseLock()}
     try{return JSON.parse(raw+decoder.decode())}catch{fail(fromUser?'invalid_message':'invalid_response',fromUser?400:502)}
   }
+  async function requestHTTP(cfg,body,request,signal){
+    const response=await request(cfg.url,{method:'POST',redirect:'error',signal,
+      headers:{'Content-Type':'application/json',...(cfg.key?{Authorization:'Bearer '+cfg.key}:{})},
+      body:JSON.stringify(body)})
+    if(!response.ok){
+      if([401,403].includes(response.status))fail('provider_auth')
+      if(response.status===429)fail('rate_limit',429)
+      if([400,404].includes(response.status))fail('provider_config')
+      fail('unavailable')
+    }
+    return output(cfg,await boundedJson(response.body,128000))
+  }
   async function interpret(cfg,data,request=fetch,signal) {
     const body=payload(cfg,data)
     const control=new AbortController()
     const stop=()=>control.abort()
     signal?.addEventListener('abort',stop,{once:true})
-    const timer=setTimeout(stop,30000)
+    const timer=setTimeout(stop,cfg.mode==='codex'?75000:30000)
     try{
       if(signal?.aborted)fail('cancelled',499)
-      const response=await request(cfg.url,{method:'POST',redirect:'error',signal:control.signal,
-        headers:{'Content-Type':'application/json',...(cfg.key?{Authorization:'Bearer '+cfg.key}:{})},
-        body:JSON.stringify(body)})
-      if(!response.ok){
-        if([401,403].includes(response.status))fail('provider_auth')
-        if(response.status===429)fail('rate_limit',429)
-        if([400,404].includes(response.status))fail('provider_config')
-        fail('unavailable')
-      }
-      const raw=output(cfg,await boundedJson(response.body,128000))
+      const raw=cfg.mode==='codex'
+        ?await cfg.invoke(body,control.signal)
+        :await requestHTTP(cfg,body,request,control.signal)
+      if(control.signal.aborted)fail('cancelled',499)
       if(typeof raw!=='string'||raw.length>12000)fail('invalid_response')
       try{
         const result=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))
-        return AI.proposal(result,data.text)
+        return AI.proposal(result,data.text,data.context)
       }catch{fail('invalid_response')}
     }catch(e){
       if(control.signal.aborted)fail(signal?.aborted?'cancelled':'timeout',signal?.aborted?499:504)
@@ -133,14 +140,14 @@ module.exports = function createGateway(AI) {
       }
     }else if(!cfg)status='unconfigured'
     if(path==='/api/ai/status'&&req.method==='GET'){
-      return reply(200,status==='ready'?{status,model:cfg.model,origin:cfg.origin,vision:cfg.vision}:{status})
+      return reply(200,status==='ready'?{status,model:cfg.model,origin:cfg.origin,vision:cfg.vision,...(cfg.mode==='codex'?{cli:true}:{})}:{status})
     }
     if(path!=='/api/assist'||req.method!=='POST')return error(405,'method')
     if(req.headers.get('origin')!==url.origin||req.headers.get('x-freeform-opt-in')!=='yes'||
       req.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return error(403,'forbidden')
     if(status!=='ready')return error(status==='unconfigured'?503:403,status)
     if(Number(req.headers.get('content-length'))>maxBody)return error(413,'too_large')
-    if(active>=2)return error(429,'rate_limit')
+    if(active>=(cfg.mode==='codex'?1:2))return error(429,'rate_limit')
     active++
     try{
       const data=await boundedJson(req.body,maxBody,true)

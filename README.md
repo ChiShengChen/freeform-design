@@ -33,6 +33,24 @@
 - **本機控制**包含工具按鈕、套用、取消試算、上一步、圖面操作等明確指令。自由輸入會優先由模型理解。模型不能自動套用數值、修改圖面或執行匯出。
 - **請求失敗或中止**會保留輸入和原草稿，不會自動重送或偷偷套用另一種解析。切換案件或修改條件會捨棄過期回覆。中止已送出的請求仍可能產生用量。
 
+### 用 Codex CLI 試跑
+
+0.3.1 新增本機文字模式。已經在電腦上用 ChatGPT 登入 Codex CLI 的人可以沿用該登入。Freeform 不需要另外設定 OpenAI API 金鑰。模型推論會經過 OpenAI 雲端，會使用登入帳號的額度。
+
+1. 在裝有 Node.js 22 以上版本和 Codex CLI 的電腦開啟專案目錄。執行 `codex login status` 確認登入，必要時執行 `codex login`。
+2. 執行 `npm run start:codex`，用同一台電腦開啟 [Freeform](http://127.0.0.1:8080)。
+3. 按「連接 AI」。服務欄應顯示「Codex CLI · OpenAI 雲端」。檢查送出的資料後按「同意並開啟」，直接輸入上面的例句。
+
+預設採用 CLI 的預設模型。可在啟動前設定環境變數 `FREEFORM_CODEX_MODEL` 選擇帳號可用的模型。本次以 `gpt-6.3-astra` 與 `codex-cli 0.172.0-alpha.2` 驗證。每輪以獨立的 `codex exec` 讀取文字，沿用 Freeform 的案件記憶。此路徑不傳附圖，不載入使用者設定中的工具或專案說明，關閉 shell 工具，開啟唯讀沙箱。只在可信任的單人電腦上執行，請勿將本機服務轉發到公網。託管網站不會使用你電腦的 CLI 登入。
+
+```sh
+npm test
+npm run test:codex
+npm run test:codex -- --extra
+```
+
+第一行執行不耗模型額度的自動測試。後兩行擇一，分別使用 3 或 4 次真實模型呼叫，測試結束會關閉臨時本機伺服器。[查看實測對話、延遲和限制](docs/codex-trial.md)。
+
 ### 在電腦上使用 OpenAI
 
 使用 Node.js 22 或以上版本。專案沒有第三方執行依賴。先在伺服器設好 `OPENAI_API_KEY`，可用 `OPENAI_MODEL` 指定支援 Responses API 與 Structured Outputs 的模型。預設為 `gpt-4.1-mini`。也可以把 [.env.example](.env.example) 複製到本機的 `.env`，只在該檔填入金鑰，再執行下列命令。

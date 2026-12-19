@@ -66,27 +66,43 @@
       if(field==='reserve'&&/利用率|使用率/.test(words))return !close(100-n)
       return !close(n)
     }
+    const digits='零一二三四五六七八九'
+    const fraction=words.match(/([二三四五六七八九])分之([一二三四五六七八九])/)
+    if(op==='percent'&&fraction){
+      const expected=100*digits.indexOf(fraction[2])/digits.indexOf(fraction[1])
+      return Math.abs(Math.abs(value)-expected)>0.005
+    }
     const tenths=words.match(/([一二三四五六七八九])成(?![一二三四五六七八九\d])/)
-    return !!(tenths&&op==='percent'&&!close('零一二三四五六七八九'.indexOf(tenths[1])*10))
+    return !!(tenths&&(op==='percent'||field==='reserve')&&!close(digits.indexOf(tenths[1])*10))
   }
   // Never turn free-form model output into a command. A complete patch must validate
   // as a unit, including its evidence in THIS request. No silent partial application.
-  function proposal(raw,text) {
+  const quantity=/[0-9０-９一二三四五六七八九零十百千萬億兩半倍雙¼½¾]/u
+  function proposal(raw,text,context) {
     const bad=()=>{throw Error('invalid_proposal')}
     if(!object(raw)||!limit(raw.answer,900)||!has(goals,raw.goal)||!has(bases,raw.base)||
         !has(['',...E.kinds],raw.kind)||!has(tools,raw.tool)||
         !Array.isArray(raw.edits)||raw.edits.length>keys.length)bad()
     const seen=new Set()
-    const edits=raw.edits.map(row=>{
+    const source=raw.base==='draft'||/原案|原本的草稿|以草稿/.test(text)
+      ?context?.draft:context?.trial||context?.draft
+    const edits=[]
+    for(const row of raw.edits){
       const {field,op,value,evidence}=row||{}
       if(!has(keys,field)||seen.has(field)||!has(ops,op)||!Number.isFinite(value)||
         (op==='set'&&!E.valid(field,value))||Math.abs(value)>1e12||
-        typeof evidence!=='string'||!evidence.trim()||evidence.length>140||!text.includes(evidence)||
-        !/[0-9０-９一二三四五六七八九零十百千萬億兩半倍雙¼½¾]/u.test(evidence)||
-        contradicts(field,op,value,evidence))bad()
+        typeof evidence!=='string'||!evidence.trim()||evidence.length>140||!text.includes(evidence))bad()
       seen.add(field)
-      return {field,op,value,evidence}
-    })
+      // Some models restate an existing fleet constraint as an edit. Ignore only
+      // a literal, nonnumeric reference to an explicitly known, unchanged fleet.
+      // Missing counts, real changes and contradictory numbers must still fail.
+      if(field==='n'&&op==='set'&&value===source?.v?.n&&raw.goal!=='discuss'&&
+        (!raw.kind||raw.kind===source.kind)&&!quantity.test(evidence)&&
+        (/現有車隊|現有台數|原本的車隊|維持車數|不增購/.test(evidence)||
+          value===1&&/這台|這臺|現有的車/.test(evidence)))continue
+      if(!quantity.test(evidence)||contradicts(field,op,value,evidence))bad()
+      edits.push({field,op,value,evidence})
+    }
     if(raw.goal==='discuss'&&(edits.length||raw.kind))bad()
     return {answer:limit(raw.answer,900),goal:raw.goal,base:raw.base,kind:raw.kind,tool:raw.tool,edits}
   }
@@ -98,7 +114,7 @@
     return /^(?:走|改走|改成|避開)?(?:上側|下側|北側|南側|中央|中間)(?:走道|通道|那條)?(?:不能走|封閉|不通|禁止通行|被封了)?[。！!]?$/u.test(text)
   }
   function turn(prev,text,raw,model,hasImage=false) {
-    const p=proposal(raw,text)
+    const p=proposal(raw,text,{draft:prev?.s,trial:prev?.trial})
     const draft=prev?.s||E.blank()
     const previous=prev?.trial||null
     const start=p.base==='draft'||/原案|原本的草稿|以草稿/.test(text)?draft:previous||draft

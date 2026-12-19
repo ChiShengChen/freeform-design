@@ -38,6 +38,7 @@ function server(cfg=null,request=fetch) {
 }
 if(require.main===module){
   const port=Number(process.argv.includes('--port')?process.argv[process.argv.indexOf('--port')+1]:process.env.PORT||8080)
-  server(gateway.config(process.env)).listen(port,'127.0.0.1',()=>console.log('Freeform http://127.0.0.1:'+port))
+  const cfg=process.argv.includes('--codex')?require('./codex.cjs').codexConfig():gateway.config(process.env)
+  server(cfg).listen(port,'127.0.0.1',()=>console.log('Freeform http://127.0.0.1:'+port))
 }
 module.exports={server,...gateway}
