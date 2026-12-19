@@ -460,3 +460,52 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
   .probe{padding:6px 2px}
   .probe b{font-size:.96rem}
 }
+
+/* Separate stable option IDs from the currently highlighted recommendation. */
+.exploreLink{width:100%;color:var(--deep);margin:4px 0 8px;background:var(--tint)}
+.exploreLink span{font-size:.85rem;min-width:0;text-align:left}
+.exploreLink b{white-space:nowrap}
+.explorer .toolhead{padding-bottom:9px}
+.explorer .goals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--tint);padding:4px;border-radius:10px}
+.goals button{font-size:.885rem;padding:2px;min-height:35px;border-radius:7px;color:#465b52}
+.goals button[aria-pressed=true]{background:white;color:var(--deep);box-shadow:0 1px 5px #193d2921;font-weight:650}
+.explorer .shared,.explorer .method{font-size:.85rem;line-height:1.6;color:#51675f}
+.explorer .shared{margin:10px 0}
+.candidate{border-top:1px solid var(--line);padding:13px 10px 10px}
+.candidate.preferred{background:#f1faf6;border:1px solid #b8dfce;border-radius:12px;padding:12px 10px 10px;margin:0 0 3px}
+.candidate.preferred+.candidate{border-top-color:transparent}
+.optionTop,.optionMetrics,.optionSummary,.candidate summary,.dots{display:flex;align-items:center;gap:8px}
+.optionTop{font-size:.97rem;line-height:1.45}
+.letter{height:24px;width:24px;flex:none;display:grid;place-items:center;border-radius:7px;background:#eef2ef;font-size:.85rem}
+.preferred .letter{color:white;background:var(--green)}
+.choice{white-space:nowrap;font-size:.8rem;color:var(--deep);background:#d6eee2;border-radius:6px;padding:1px 7px}
+.optionSummary{font-size:.855rem;justify-content:space-between;color:#506159;padding:3px 0 2px 32px}
+.optionSummary button{min-height:36px}
+.optionMetrics{flex-wrap:wrap;gap:0 16px;color:var(--ink)}
+.candidate details{margin-left:32px;color:var(--soft);font-size:.82rem}
+.candidate summary,.explorer .method summary{cursor:pointer;padding:3px 0;min-height:30px}
+.candidate summary::-webkit-details-marker{display:none}
+.candidate details[open] summary svg{transform:rotate(180deg)}
+.candidate details small{display:block;margin:8px 0 2px}
+.dots{gap:3px}
+.dots i{display:block;width:9px;height:9px;border-radius:50%;background:#bc6a31}
+.dots .ok{background:#0e8964}
+.optionProbes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}
+.optionProbes>span{background:#fdf2e6;color:#87410f;padding:6px 1px;border-radius:7px}
+.optionProbes span span{display:block;font-weight:620}
+.optionProbes .ok{background:#ddf3ea;color:var(--deep)}
+.explorer .method{border-top:1px solid var(--line);padding-top:7px}
+.explorer .method p{margin-top:6px}
+@media(max-width:600px){
+  .explorer.toolcard{padding:10px}
+  .goals button{font-size:.825rem;min-height:39px}
+  .explorer .goals{padding:3px;gap:2px}
+  .candidate,.candidate.preferred{padding:10px 8px}
+  .candidate details{margin:0}
+  .candidate summary{min-height:36px;gap:6px}
+  .optionSummary{padding:7px 0 2px;font-size:.83rem}
+  .optionSummary button{padding:0 10px;min-height:41px}
+  .optionMetrics{gap:0 10px}
+  .optionTop{font-size:.92rem}
+  .optionProbes>span{font-size:.8rem}
+}

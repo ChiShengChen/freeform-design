@@ -12,6 +12,7 @@ module.exports = function createGateway(AI) {
     'base 選 active 接續未套用試算或草稿。若要從原案開始、客戶正式修改則選 draft。pending 是上一輪待補欄位。當 pending 為 load 且回答 40 秒時設定 load，不要改整趟 c。維持台數找改善空間或接續這類問題用 design，財務用 finance，產能用 capacity。',
     '當 goal 是 design、capacity、finance，answer 用一到兩句說明思路，試算引擎會提供精確數字與追問。不要提供計算結果或再問問題。草稿須使用者另行確認，不可聲稱修改完成。不能聲稱已通過節拍、碰撞、動作或安全驗證。',
     '當對方想討論可行性、設計取捨、原因、照片觀察或一般問題時，goal 用 discuss，edits 留空且 kind 為空字串。直接回答問題，必要時只追問一個最能改變結論的條件。不要報未驗證的工程數值。看圖時區分看得見的線索與推測，不以像素猜測尺寸或時間。',
+    '使用者要產生多個新設計方向、探索替代做法或權衡產能、穩定性與投資時，選 tool=explore，goal=design。這和比較已存方案 variants 不同。不要替使用者設定預算、台數或工時。若只問現有候選的取捨，可用 discuss、none 引用 context.exploration 的資料。options 的 max 是整小時理論上限，pass 是在原緩衝外再加 1、3、5 秒是否逐一達標，不能解讀為機率。cost 為明確提供的總投資元，null 代表未知，不可推論哪個最便宜。',
     '工具由應用程式決定是否執行。提到集中到單、塞車、排隊或突發需求時優先選 tool=peak。要排名或比較已存方案用 variants。這兩種工具的數字和追問由程式補上，answer 只簡述分析方向，勿編造結果或自行追問。其他 tool 有 map 動線或圖面、space 立體草圖、video 影片計時、data 數值核對、none。不要聲稱工具已執行。',
     'burst.window 是集中到單時段的秒數，first 是該時段到單筆數，limit 是可接受 P95 等待秒數。到單分布和等待上限由瀏覽器處理，絕不可將「頭十分鐘」改成週期、把「前十分鐘有幾筆」當成每小時總量或把等待上限當成實測等待。若同時回答上一輪的待補數值，保留該 edits 並選 peak，延續相同 goal。只談分布時選 discuss、peak，維持試算。'
   ].join('\n')
@@ -111,7 +112,7 @@ module.exports = function createGateway(AI) {
       fail('unavailable')
     }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
   }
-  const files=['index.html','style.css','app.js','assist.js','flow.js','advisor.js','review.js','engine.js','plan.js','icons.js']
+  const files=['index.html','style.css','app.js','assist.js','flow.js','advisor.js','explore.js','review.js','engine.js','plan.js','icons.js']
   function reply(status,body,type='application/json'){
     const headers={'Content-Type':type+'; charset=utf-8','Cache-Control':'private, no-store',
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',

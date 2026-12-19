@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview
+const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview,X=globalThis.FreeformExplore
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const icon=(i,w=18)=>`<svg class="symbol" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Symbols[i]||Symbols.Box}</svg>`
@@ -186,10 +186,87 @@ function stressPanel(t,plan){
       ${choice!==t.guard?.buffer?action('setBuffer',choice?'預留 '+E.fmt(choice)+' 秒重算':'以原工時重算','Check','solid',choice):''}</div>`:''}
     </div></details>`
 }
+function exploreView(t){
+  const {rows,winner,by,criteria,baseline,missing}=X.search(t)
+  if(currentOf(t).route==='繞行待選')return action('map','查看動線','Map','outline spaced')
+  if(!rows.length)return action(t.ask?'data':'memory',t.ask?'查看案件資料':'檢視設計限制','ListChecks','outline spaced')
+  const s=currentOf(t),u=E.unit(s),q=s.v.q
+  const targets=Object.entries(X.titles).map(([key,name])=>
+    `<button type="button" data-act="explore" data-p="${key}" aria-pressed="${by===key}">${name}</button>`).join('')
+  function option(x){
+    const selected=winner?.id===x.id
+    const title=x.title+(x.needsLevel?'（待確認分批）':'')
+    const cost=x.cost==null?'待報價':'NT$ '+E.fmt(x.cost)
+    const queue=x.queue?' · 完成 '+x.queue.completed+'／'+q+' · P95 等待 '+E.fmt(x.queue.wait95/60,1)+' 分鐘':''
+    const probes=x.probes.map(p=>`<span class="${p.pass?'ok':'short'}">＋${p.extra} 秒<span>${p.pass?'達標':p.done===q?'等待超標':p.done+'／'+q}</span></span>`).join('')
+    return `<div class="candidate ${selected?'preferred':''}">
+      <div class="optionTop"><b class="letter">${x.id}</b><b>${esc(title)}</b>
+        ${selected?`<span class="choice">${by==='cost'&&missing?'暫列':'推薦'}</span>`:''}
+      </div>
+      <div class="optionSummary">
+        <div><span>${x.n} 台 · ${E.fmt(x.cycle)} 秒／${u}${queue}</span>
+        <div class="optionMetrics"><b>上限 ${E.fmt(x.max)} ${u}／時</b><span>${cost}</span></div></div>
+        ${action('tryOption','試算 '+x.id,'',selected?'solid':'outline',x.id)}
+      </div>
+      <details><summary><span>額外工時測試</span><span class="dots" aria-hidden="true">${x.probes.map(p=>`<i class="${p.pass?'ok':'short'}"></i>`).join('')}</span>
+        <span>${x.score}／3 達標</span>${icon('ChevronDown',14)}</summary>
+        <div class="optionProbes">${probes}</div>
+        <small>${esc(x.detail)}${x.even?' 此案以整小時均勻到單重算。':''}${x.seconds?' 已另計 '+E.fmt(x.seconds)+' 秒緩衝。':''}</small>
+        ${x.keys.length?action('excludeOption','排除此做法','','plain smallbtn',x.id):''}
+      </details>
+    </div>`
+  }
+  const ordered=winner?[winner,...rows.filter(x=>x.id!==winner.id)]:rows
+  const base=baseline.queue?'原條件完成 '+baseline.queue.completed+'／'+q+' 筆，P95 等待 '+E.fmt(baseline.queue.wait95/60,1)+' 分鐘':'原上限 '+E.fmt(baseline.max)+' '+u+'／時'
+  return `<section class="toolcard explorer" aria-label="自主探索">
+    <div class="toolhead">${icon('GitBranch')}<b>自主探索 · ${rows.length} 案</b><div class="grow"></div>
+    ${action('quotes',missing?'補報價':'編輯報價','Coins','outline smallbtn')}</div>
+    <div class="goals" role="group" aria-label="推薦目標">${targets}</div>
+    <p class="shared">每小時 ${E.fmt(q)} ${u} · ${base}${s.v.reserve?' · 預留 '+E.fmt(s.v.reserve)+'%':''}${t.guard?.buffer?' · 每'+u+'加 '+E.fmt(t.guard.buffer)+' 秒':''}${t.burst?.limit!=null?' · P95 上限 '+E.duration(t.burst.limit):''}${!s.v.n?' · 假設現有 1 台':''}</p>
+    ${ordered.map(option).join('')}
+    <details class="method"><summary>如何推薦與試算</summary>
+      <p>${esc(criteria)} 工時測試會在既有緩衝外，每${u}分別增加 1、3、5 秒。達標組數只代表這三種情境。</p>
+      <p>上限依每台能跑完的完整${u}數計算。${baseline.queue?'有尖峰資料時，另檢查整小時完成量與等待上限。':'目前未提供到單時間，尚未檢查排隊。'}工時目標、動線與設備空間仍須現場確認。報價只套用於這輪探索。</p>
+    </details></section>`
+}
+function quoteDialog(){
+  const t=latest()
+  if(!t?.explore)return
+  const {rows}=X.search(t)
+  dialog('各方案總投資',`<form id="quoteForm">
+    <p>請用相同的報價範圍，填入新台幣總額。尚未取得的報價可留白。</p>
+    ${rows.map(o=>`<label class="stack spaced">${o.id} · ${esc(o.title)}
+      <input type="number" inputmode="numeric" min="1" max="1000000000000" step="1" name="${o.id}" value="${o.cost??''}" placeholder="尚無報價">
+      ${o.inherited!=null?' <small>這一案留白時沿用目前的總投資。</small>':''}
+    </label>`).join('')}
+    <p class="muted spaced">報價會隨本輪探索儲存。切換目標仍保留金額，更改設計條件後請重新核價。</p>
+    ${buttons('儲存並比較')}</form>`)
+  $('#quoteForm').onsubmit=e=>{
+    e.preventDefault()
+    if(latest()!==t)return close()
+    const changes={}
+    for(const [id,value] of new FormData(e.target)){
+      if((rows.find(x=>x.id===id)?.cost??null)!==(value?Number(value):null))changes[id]=value?Number(value):null
+    }
+    if(!Object.keys(changes).length)return close()
+    const next=X.setQuotes(t,changes)
+    if(!next)return toast('請核對金額與方案代號。')
+    close();record(next)
+  }
+}
+function exploreLink(t){
+  const result=X.search(t)
+  const best=result.winner
+  if(!best)return ''
+  const summary=result.rows.length+' 案可試 · '+(best.gain?'試試 '+E.fmt(best.cycle)+' 秒／'+E.unit(best.state):best.title)
+  return `<button type="button" class="plain exploreLink" data-act="explore">${icon('GitBranch',17)}<b>自主探索</b><span>${esc(summary)}</span>${icon('ChevronRight',15)}</button>`
+}
 function advice(t){
-  const plan=M.propose(t),p=project(),active=Object.values(M.recall(p).active)
+  const p=project(),active=Object.values(M.recall(p).active)
   const limits=active.filter(e=>e.key!=='note')
   const memory=limits.length?`<button class="guard" data-act="memory">${icon('Bookmark',15)}<span>${esc(limits.map(M.label).join(' · '))}</span>${icon('ChevronDown',14)}</button>`:''
+  if(t.explore)return memory+exploreView(t)
+  const plan=M.propose(t)
   const conflict=plan.issues.length?`<div class="warn">${esc(plan.issues.join('、'))}。草稿未套用這組條件。${action('memory','查看限制','','plain smallbtn')}</div>`:''
   if(t.stress!=null&&plan.baseline)return `${memory}<section class="toolcard plans reviewOnly">${stressPanel(t,plan)}</section>`
   if(!plan.show||!plan.baseline&&!plan.why||t.ranking||t.goal==='finance'){
@@ -214,6 +291,7 @@ function advice(t){
     ${plan.why?`<p class="planWhy">${esc(plan.why)}</p>`:''}
     ${failed&&failed.queue?`<div class="recheck">只做「${esc(failed.title)}」仍未達標，完成 ${failed.queue.completed}／${q} 筆，P95 等待 ${E.fmt(failed.queue.wait95/60,1)} 分鐘。</div>`:''}
     ${plan.rows.map(row).join('')}
+    ${plan.rows.length?exploreLink(t):''}
     ${plan.rows.length&&!plan.issues.length&&(!t.ask||R.reviewKey(t.ask.key))?stressPanel(t,plan):''}
     ${plan.rows.length?`<p class="muted">維持每小時 ${E.fmt(q)} ${u}${currentOf(t).v.reserve?'、預留 '+E.fmt(currentOf(t).v.reserve)+'% 工時':''}。${t.burst&&t.burst.limit!=null?'P95 上限 '+E.duration(t.burst.limit)+'。':''}${!currentOf(t).v.n?'現有台數暫以 1 台估算。':''}試算達標仍需現場驗證。</p>`:''}
   </section>`
@@ -266,7 +344,7 @@ function decisionDialog(options,edit=false){
 }
 
 function autoView(t){
-  if(t.stress!=null)return ''
+  if(t.explore||t.stress!=null)return ''
   if(t.burst)return burstView(t)
   if(t.ranking)return rankView(t)
   if(!t.trial)return ''
@@ -326,6 +404,7 @@ function designChips(t){
     if(a.max<q)html+=chip('主動設計','Sparkles','plan')
     else html+=chip('試算尖峰','ChartColumn','peak')
   }
+  if(canPlan&&t.goal!=='finance')html+=chip('自主探索','GitBranch','explore')
   if(project().variants?.length)html+=chip('比較方案','GitBranch','variants')
   return html
 }
@@ -369,9 +448,11 @@ function assistant(t,last){
 function suggestions(t) {
   if(!t)return ''
   const s=currentOf(t)
+  if(t.fromOption&&project().turns[project().cursor-1]?.explore)return chip('回到方案比較','GitBranch','undo')+chip('另存方案','Bookmark','bookmark')
+  if(t.explore&&!t.ask)return chip('案件記憶','Bookmark','memory')+chip('回到提案','Target','backPlan')
   if(t.stress!=null)return chip('回到提案','Target','backPlan')+chip('案件記憶','Bookmark','memory')
   if(t.ask?.key==='canLevel')return chip('可以分批叫料','Check','shortReply')+chip('不能分批叫料','X','shortReply')+chip('先跳過','MessageSquare','shortReply')
-  if(t.ask?.key==='buffer')return [1,3,5].map(n=>chip('預留 '+n+' 秒','Timer','shortReply','每'+E.unit(s)+'預留 '+n+' 秒')).join('')+chip('先跳過','MessageSquare','shortReply')
+  if(t.ask?.key==='buffer')return chip('自主探索','GitBranch','explore')+[1,3,5].map(n=>chip('預留 '+n+' 秒','Timer','shortReply','每'+E.unit(s)+'預留 '+n+' 秒')).join('')+chip('先跳過','MessageSquare','shortReply')
   if(t.burst){
     if(t.ask?.key==='q'||t.ask?.key==='c')return chip('案件資料','ListChecks','data')
     if(t.ask?.key==='first')return chip('全部','ChartColumn','shortReply')+chip('先跳過','MessageSquare','shortReply')
@@ -394,7 +475,7 @@ function suggestions(t) {
   const example=project().example&&s.kind===E.kinds[0]&&s.v.q===20&&s.v.c===150&&s.v.n===1
   return chip('如果 '+q+' '+E.unit(s)+'呢？','SlidersHorizontal')+
     (example?chip('26 趟，不加車呢？','Target','shortReply','如果變成 26 趟呢？但老闆不想買新車。'):'')+
-    chip('主動設計','Sparkles','plan')+
+    chip('自主探索','GitBranch','explore')+chip('主動設計','Sparkles','plan')+
     (s.kind===E.kinds[1]?(t.guard?.fleet==null?chip('如果用兩台呢？','Combine'):chip('案件記憶','Bookmark','memory')):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
     (project().variants?.length?chip('比較方案','GitBranch','variants'):chip('試算回收期','Calculator','finance'))
 }
@@ -406,7 +487,7 @@ function welcome(){
 function render() {
   const p=project(), t=latest()
   const mem=M.recall(p)
-  if(t){t.guard=M.scope(mem.rules,t);R.refresh(t)}
+  if(t){t.guard=M.scope(mem.rules,t);if(t.explore)X.refresh(t);else R.refresh(t)}
   $('#memBtn i').hidden=!Object.keys(mem.active).length
   $('#name').textContent=p.title;$('#sample').hidden=!p.example
   document.title=p.title+' · Freeform'
@@ -582,7 +663,7 @@ function settings(info){
   const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，只支援文字，會使用該帳號的額度。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。金額包含在數值中。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。探索中的方案數值、推薦代號、工時測試和已填的總投資金額也會送出。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
     <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
     <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
     <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
@@ -891,7 +972,7 @@ function checkCase(payload){
   if(p.variants!=null&&(!Array.isArray(p.variants)||p.variants.some(v=>!v?.state||typeof v.name!=='string'||v.name.length>56)))throw Error()
   const saved=(p.variants||[]).map(v=>({s:v.state,msg:'',lead:'',detail:''}))
   for(const t of [...p.turns,...saved]){
-    if(!M.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
+    if(!M.validTurn(t)||!X.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
     delete t.guard
     if(t.ranking&&(!Object.hasOwn(F.titles,t.ranking.by)||!Array.isArray(t.ranking.rows)||
       t.ranking.rows.some(r=>!r||typeof r.name!=='string'||typeof r.issue!=='string'||
@@ -1191,6 +1272,7 @@ function help(){
     <h3>從一句話開始</h3><p>「客戶要自走車每小時 20 趟，會議說一趟 150 秒。」可以直接補數字，也能在案件資料裡改來源。</p>
     <h3>試算或修改</h3><p>「如果 26 趟呢？」先比較，不會改動草稿。本機模式下，「客戶確認改成 26 趟」會直接更新。可以按上一步還原。</p>
     <h3>接續試算</h3><p>「再多六趟」會加在目前情境上。「客戶確認再多六趟」則從草稿增量。指定另一個總量時請說「改成 26 趟」。</p>
+    <h3>自主探索</h3><p>先試「如果 26 趟呢？」再說「幫我找幾種方案」。點產能或穩定優先切換推薦。按「補報價」或說「方案 A 報價 12 萬」。按「試算」預覽，最後由你決定是否套用。</p>
     <h3>關鍵追問與工時波動</h3><p>先回答「可以分批叫料」或「不能分批叫料」。工時吃緊時，按「工時壓力測試」比較每趟多花 1、3 或 5 秒的結果。說「如果每趟多花 3 秒呢？」只預覽，說「每趟預留 3 秒」才加入本案，原始量測會保留。緩衝秒數和每小時預留百分比會分開計算。</p>
     <h3>案件記憶與主動設計</h3><p>說「不加車，因為預算已用完」或「裝卸至少 35 秒」。遇到產能或排隊瓶頸，會依限制比較可試的做法。按「排除」可記下理由。從上方書籤查看記憶或重新納入，也能用上一步復原。主動設計不會自動修改草稿。</p>
     <h3>反向設計</h3><p>試試「如果多 6 趟，但我不想多買一台車」。回答「上下料 40 秒」就能查看該段的目標。這些時間是待驗證的試算，按套用才會改草稿。</p>
@@ -1249,6 +1331,23 @@ function act(id,param=''){
       if(x===latest()?.stress&&E.valid('wait',x))record(R.commit(latest(),x,'每'+E.unit(state())+'預留 '+E.fmt(x)+' 秒'))
       break
     }
+    case 'explore':{
+      if(!latest())return toast('請先描述現場需求。')
+      const by=param||'balanced'
+      if(latest().explore?.by!==by)record(X.start(latest(),by,param?X.titles[by]:'自主探索方案'))
+      break
+    }
+    case 'quotes':quoteDialog();break
+    case 'tryOption':{
+      const next=X.pick(latest(),param)
+      if(next)record(next)
+      break
+    }
+    case 'excludeOption':{
+      const row=X.search(latest()).rows.find(x=>x.id===param)
+      if(row?.keys.length)decisionDialog(row.keys)
+      break
+    }
     case 'backPlan':record(M.planTurn(latest(),'回到提案'));break
     case 'plan':close();record(M.planTurn(latest(),'幫我出幾個方案'));break
     case 'tryPlan':{
@@ -1296,7 +1395,7 @@ function act(id,param=''){
     case 'print':close();window.print();break
   }
 }
-$('#tools').innerHTML=[['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
+$('#tools').innerHTML=[['explore','自主探索','GitBranch'],['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
 document.addEventListener('click',e=>{
   if(!e.target.closest('#tools,[data-act="tools"]'))toggleTools(false)
   const b=e.target.closest('button[data-act]')

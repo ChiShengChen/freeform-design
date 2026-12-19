@@ -1,9 +1,9 @@
 // The browser and both servers use this contract. No storage, credentials or I/O here.
-;(function (root, E, M) {
+;(function (root, E, M, X) {
   'use strict'
   const keys = Object.keys(E.fields)
   const goals = ['capacity','design','finance','discuss']
-  const tools = ['none','map','peak','video','variants','space','data']
+  const tools = ['none','map','peak','video','variants','explore','space','data']
   const bases = ['active','draft']
   const ops = ['set','add','percent']
   const limit = (str,n) => typeof str==='string' ? str.trim().slice(0,n) : ''
@@ -31,6 +31,18 @@
       paybackMonths:a.payback==null?null:Math.round(a.payback*100)/100}
     return {kind,v,included,blocked:s?.blocked===true,metrics}
   }
+  // A bounded numeric snapshot supports follow-up questions with history off.
+  // No option titles, user notes, files, layouts or executable actions.
+  function exploration(x){
+    if(!object(x)||typeof x.by!=='string'||!Object.hasOwn(X.titles,x.by)||!Array.isArray(x.options))return {}
+    const options=x.options.slice(0,6).filter(o=>object(o)&&typeof o.id==='string'&&/^[A-F]$/.test(o.id)&&
+      E.valid('n',o.n)&&Number.isFinite(o.cycle)&&o.cycle>0&&Number.isSafeInteger(o.max)&&o.max>0&&
+      Array.isArray(o.pass)&&o.pass.length===3&&o.pass.every(p=>typeof p==='boolean')).map(o=>({
+        id:o.id,n:o.n,cycle:o.cycle,max:o.max,cost:E.valid('cost',o.cost)?o.cost:null,
+        pass:o.pass.slice(),level:o.level===true,wait95:Number.isFinite(o.wait95)&&o.wait95>=0?o.wait95:null
+      }))
+    return options.length?{exploration:{by:x.by,recommended:options.some(o=>o.id===x.recommended)?x.recommended:null,options}}:{}
+  }
   function context(input={}) {
     const c=object(input)?input:{}
     // Only the effective numerical/boolean guardrails cross the model boundary.
@@ -42,6 +54,7 @@
     if(E.valid('wait',c.memory?.buffer))memory.buffer=c.memory.buffer
     if(E.valid('load',c.memory?.minLoad))memory.minLoad=c.memory.minLoad
     return {
+      ...exploration(c.exploration),
       ...(Object.keys(memory).length?{memory}:{}),
       draft:snapshot(c.draft || c), trial:c.trial?snapshot(c.trial):null,
       goal:has(goals,c.goal)?c.goal:'capacity',
@@ -63,7 +76,12 @@
     const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).filter(t=>!t.decisions?.length).map(t=>({
       user:t.msg,reply:[t.aiText,t.lead,t.detail,t.ask?.text].filter(Boolean).join(' ')
     })):[]
-    return {text,context:context({memory:M.recall(project).rules,draft:last?.s,trial:last?.trial,goal:last?.goal,burst:last?.burst,
+    const memory=M.scope(M.recall(project).rules,last||{})
+    const choices=last?.explore&&X.search({...last,guard:memory})
+    const exploration=choices?{by:choices.by,recommended:choices.winner?.id,options:choices.rows.map(o=>({
+      id:o.id,n:o.n,cycle:o.cycle,max:o.max,cost:o.cost,pass:o.probes.map(p=>p.pass),level:o.even,wait95:o.queue?.wait95
+    }))}:null
+    return {text,context:context({exploration,memory,draft:last?.s,trial:last?.trial,goal:last?.goal,burst:last?.burst,
       pending:last?.ask?.key||last?.pendingField,lastField:last?.lastField,history})}
   }
   function contradicts(field,op,value,quote) {
@@ -189,4 +207,5 @@
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformAI=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
-  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor)
+  typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
+  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore)

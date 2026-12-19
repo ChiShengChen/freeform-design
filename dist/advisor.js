@@ -262,6 +262,9 @@
   }
   function pick(t,id){
     const row=propose(t).rows.find(x=>x.id===id)
+    return stage(t,row)
+  }
+  function stage(t,row){
     if(!row)return null
     const next=E.makeTurn(t.s,'試算「'+row.title+'」',{trial:row.state,goal:'design',
       note:'只放入試算。'+row.detail+(row.even?'假設整小時均勻到單。':'')})
@@ -275,7 +278,7 @@
   }
   function scope(r,t){
     // A hypothetical question constrains this comparison, never future turns.
-    if(!t.decisions?.length&&t.goal==='design'&&/(?:不加車|不加設備|維持現有台數|不增購)/.test(t.msg)){
+    if(t.explore?.hold===true||!t.decisions?.length&&t.goal==='design'&&/(?:不加車|不加設備|維持現有台數|不增購)/.test(t.msg)){
       return {...r,fleet:Math.min(r.fleet??1000,t.s.v.n??0)}
     }
     return r
@@ -342,7 +345,7 @@
     if(!t.burst&&r.fleet===0&&!s.v.n)t.ask={key:'n',text:'現場目前有幾台設備？',why:'先確認現有台數，才能判斷不增購時的產能。'}
     return t
   }
-  const api={labels,label,event,scope,buffered,evaluate,validEvent,validTurn,extract,recall,planTurn,command,prepare,violations,allowed,rank,propose,pick}
+  const api={labels,label,event,scope,buffered,evaluate,validEvent,validTurn,extract,recall,planTurn,command,prepare,violations,allowed,rank,propose,pick,stage}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformAdvisor=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform)

@@ -1,7 +1,7 @@
 /* Conversation policy. Model output may propose edits or a tool name, never an executable action.
  * All queue inputs come from the visible text, explicit controls and the current case.
  */
-(function(root,E,AI,M,R){
+(function(root,E,AI,M,R,X){
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const prompt=(key,text,why)=>({key,text,why})
@@ -277,11 +277,11 @@
       const p=E.parse(fixed,current(prev),pending(prev),prev?.lastField)
       return E.respond(prev,msg,{...p,design:true,trial:true,direct:false})
     }
-    if(ai||prev?.burst){
+    if(ai||prev?.burst||prev?.explore){
       const t=fast(prev,msg)
       if(t){
         if(prev?.burst&&t.goal!=='finance'&&t.trial.kind===current(prev).kind)return attach(prev,t)
-        if(ai)return t
+        if(ai||prev?.explore)return t
       }
     }
     return null
@@ -311,6 +311,26 @@
     if(checked.edits.length&&(!t.trial||t.trial===prev?.trial))return t
     if(runPeak)return attach(prev,t)
     if(checked.tool==='variants')return ranking(t,variants)
+    if(checked.tool==='explore'){
+      // Numeric edits still require evidence and stay in the trial. The model
+      // cannot set a quote, select a candidate, or change a user's priorities.
+      const onDraft=checked.base==='draft'||/原案|原本的草稿|以草稿/.test(msg)
+      const changed=checked.edits.length||checked.kind&&checked.kind!==current(prev).kind
+      if(!changed&&onDraft)t.trial=null
+      const seed={...prev,s:t.s,trial:t.trial}
+      if(changed||onDraft)delete seed.explore
+      if(onDraft||current(prev).kind!==current(seed).kind){delete seed.burst;delete seed.peak}
+      if(seed.burst?.all)seed.burst={...seed.burst,first:current(seed).v.q??null}
+      const x=X.start(seed,X.objective(msg),msg)
+      x.decisions=M.extract(msg,prev)
+      return Object.assign(x,{aiModel:t.aiModel,aiImage:t.aiImage,aiEvidence:t.aiEvidence,note:t.note})
+    }
+    if(prev?.explore&&checked.goal==='discuss'&&checked.tool==='none'){
+      t.explore=E.clone(prev.explore)
+      if(prev.burst)t.burst=E.clone(prev.burst)
+      if(prev.peak)t.peak=E.clone(prev.peak)
+      t.explanation=t.aiText
+    }
     if(prev?.burst&&t.trial&&checked.edits.length&&checked.goal!=='finance'&&!checked.kind&&checked.base==='active')
       return attach(prev,t)
     return t
@@ -348,10 +368,50 @@
   // Then recompute any derived comparison with the new constraints in force.
   function local(prev,msg,options={}){
     if(options.image)return null
-    return R.answer(prev,msg)||M.command(prev,msg)||route(prev,msg,options)
+    // A request and one simple condition may be spoken together. Treat the
+    // condition as a preview, leaving ambiguous messages to the usual parser.
+    const parts=msg.trim().split(/[，,。；;]/).map(x=>x.trim()).filter(Boolean)
+    if(parts.length===2&&!/報價|成本[為是]|總投資|套用|不要|不用|先別/.test(msg)){
+      const goal=X.command(prev,parts[1])
+      if(goal?.explore){
+        const value=fast(prev,parts[0])
+        const limit=M.command(prev,parts[0])
+        if(value||limit?.decisions?.length){
+          const t=goal
+          t.explore.quotes={}
+          if(value){
+            t.trial=value.trial;t.lastField=value.lastField
+            if(t.burst?.all)t.burst.first=current(t).v.q??null
+          }
+          if(limit?.decisions?.length)t.decisions=limit.decisions
+          t.msg=msg
+          return t
+        }
+      }
+    }
+    if(!options.variants?.length&&/^(?:比較方案|方案比較|挑選方案|推薦方案|最佳方案)[。！？!?]?$/.test(msg.trim()))return X.start(prev,'balanced',msg)
+    return R.answer(prev,msg)||X.command(prev,msg)||M.command(prev,msg)||route(prev,msg,options)
   }
   function finalize(project,turn,input=''){
+    const prev=project.turns[project.cursor]
+    // Keep comparing after changing a constraint or trial input. Retire all
+    // old quotes when the conditions change, even if a letter is reused.
+    const key=prev?.ask?.key
+    const supplied=key==='kind'?!!current(turn).kind:['c','n','q'].includes(key)&&current(turn).v[key]!=null
+    const revise=prev?.explore&&!turn.explore&&!turn.ranking&&!turn.applied&&!turn.fromOption&&
+      (supplied&&turn.goal!=='finance'||turn.requested&&turn.decisions?.some(e=>e.key!=='note')||
+        turn.tool==='burst'&&turn.burst&&turn.s===prev.s&&turn.requested==null&&turn.stress==null&&!turn.reviewSkip||
+        turn.trial&&turn.trial!==prev.trial&&turn.goal!=='finance'&&
+          ['scenario','design','burst'].includes(turn.tool)&&turn.trial.kind===current(prev).kind)
+    if(revise){
+      const hold=prev.explore.hold&&!turn.decisions?.some(e=>e.key==='fleet')
+      turn.explore={by:prev.explore.by,quotes:{},hold}
+      if(!turn.burst&&!turn.peak&&prev.peak)turn.peak=E.clone(prev.peak)
+      if(!turn.burst&&!turn.peak&&prev.burst)turn.burst={...prev.burst,first:prev.burst.all?current(turn).v.q:prev.burst.first}
+      if(Object.keys(prev.explore.quotes).length)turn.note=[turn.note,'條件改變，請重新核對報價。'].filter(Boolean).join(' ')
+    }
     const t=M.prepare(project,turn,input)
+    if(t.explore)return X.refresh(t)
     if(t.ranking)return ranking(t,project.variants,t.ranking.by)
     const outcome=t.burst&&!delivery.test(normalize(t.msg))?tweak(t,{}):t
     return R.refresh(outcome,project.turns[project.cursor])
@@ -362,4 +422,5 @@
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
   typeof module==='object'&&module.exports?require('./assist.js'):globalThis.FreeformAI,
   typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
-  typeof module==='object'&&module.exports?require('./review.js'):globalThis.FreeformReview)
+  typeof module==='object'&&module.exports?require('./review.js'):globalThis.FreeformReview,
+  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore)
