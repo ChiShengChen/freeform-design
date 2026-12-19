@@ -47,7 +47,7 @@
       <button type="button" data-act="cancelAI" class="outline">停止</button>
      </div>
      <div class="row waitRow" id="pendingImage" hidden>
-      <img id="imageThumb" alt="附圖預覽"><span>僅本次送給 AI</span><div class="grow"></div>
+      <img id="imageThumb" alt="附圖預覽"><select id="imageTask" aria-label="圖片用途"><option value="layout">看圖設計 · 本機留圖</option><option value="ask">只問圖片 · 不留圖</option></select><span>只傳這次</span><div class="grow"></div>
       <button type="button" class="icon" data-act="clearAI" data-i="X" aria-label="移除本次附圖"></button>
      </div>
      <textarea rows="1" id="message" maxlength="2000" placeholder="描述需求、調整條件，或問「如果…」" aria-label="設計需求"></textarea>
@@ -77,10 +77,12 @@
 <script src="engine.js"></script>
 <script src="advisor.js"></script>
 <script src="explore.js"></script>
+<script src="vision.js"></script>
 <script src="assist.js"></script>
 <script src="review.js"></script>
-<script src="flow.js"></script>
 <script src="plan.js"></script>
+<script src="layout.js"></script>
+<script src="flow.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

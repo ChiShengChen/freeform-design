@@ -1,6 +1,6 @@
 {
   "name": "freeform-design",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Conversation-first robot logistics planning prototype",
   "engines": {
@@ -15,6 +15,7 @@
     "test:live": "node scripts/test-live.cjs",
     "start:codex": "node scripts/serve.cjs --codex",
     "test:codex": "node scripts/test-codex.cjs",
+    "test:vision": "node scripts/test-vision.cjs",
     "test:explore": "node scripts/test-memory.cjs --explore",
     "test:review": "node scripts/test-memory.cjs --review",
     "test:memory": "node scripts/test-memory.cjs",

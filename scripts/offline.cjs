@@ -6,6 +6,6 @@ const page=read('dist/index.html')
   .replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,name)=>'<script>'+read('dist/'+name)+'</script>')
   .replace('</body>',()=>'<!--\n'+read('THIRD_PARTY_NOTICES').replaceAll('--','—')+'\n-->\n</body>')
 if(page.includes('<script src=')||page.includes('rel="stylesheet"'))throw Error('Unbundled resource')
-const target=process.argv[2]||'Freeform-Design-0.7.html'
+const target=process.argv[2]||'Freeform-Design-0.8.html'
 fs.writeFileSync(target,page)
 console.log(target)

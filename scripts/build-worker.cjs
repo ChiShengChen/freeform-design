@@ -11,7 +11,7 @@ function build(){
   return [
     'const assets='+JSON.stringify(assets),
     'const ai=(()=>{const module=undefined, globalThis={};',
-    assets['engine.js']+';',assets['advisor.js']+';',assets['explore.js']+';',assets['assist.js']+';',
+    assets['engine.js']+';',assets['advisor.js']+';',assets['explore.js']+';',assets['vision.js']+';',assets['assist.js']+';',
     'return globalThis.FreeformAI})()',
     'const gateway=('+factory.toString()+')(ai)',
     'export default { fetch(request,env){return gateway.handle(request,{env,hosted:true,readAsset:name=>assets[name]})} }'

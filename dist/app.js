@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview,X=globalThis.FreeformExplore
+const E=globalThis.Freeform, P=globalThis.Plan, F=globalThis.FreeformFlow, M=globalThis.FreeformAdvisor, R=globalThis.FreeformReview,X=globalThis.FreeformExplore,V=globalThis.FreeformVision,L=globalThis.FreeformLayout
 const $=q=>document.querySelector(q), all=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
 const icon=(i,w=18)=>`<svg class="symbol" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Symbols[i]||Symbols.Box}</svg>`
@@ -61,7 +61,7 @@ function history(by){
   p.cursor=i;save();render()
 }
 function trimImages(p){
-  const refs=new Set(p.turns.flatMap(t=>[t.s.plan?.image,t.trial?.plan?.image]))
+  const refs=new Set(p.turns.flatMap(t=>[t.s.plan?.image,t.trial?.plan?.image,t.scene?.image]))
   for(const v of p.variants||[])if(v.state.plan?.image)refs.add(v.state.plan.image)
   for(const k of Object.keys(p.images))if(!refs.has(k))delete p.images[k]
 }
@@ -262,6 +262,7 @@ function exploreLink(t){
   return `<button type="button" class="plain exploreLink" data-act="explore">${icon('GitBranch',17)}<b>自主探索</b><span>${esc(summary)}</span>${icon('ChevronRight',15)}</button>`
 }
 function advice(t){
+  if(t.scene||t.layoutTrial)return ''
   const p=project(),active=Object.values(M.recall(p).active)
   const limits=active.filter(e=>e.key!=='note')
   const memory=limits.length?`<button class="guard" data-act="memory">${icon('Bookmark',15)}<span>${esc(limits.map(M.label).join(' · '))}</span>${icon('ChevronDown',14)}</button>`:''
@@ -344,6 +345,8 @@ function decisionDialog(options,edit=false){
 }
 
 function autoView(t){
+  if(t.scene)return sceneCard(t)
+  if(t.layoutTrial)return trialButtons()
   if(t.explore||t.stress!=null)return ''
   if(t.burst)return burstView(t)
   if(t.ranking)return rankView(t)
@@ -442,12 +445,14 @@ function assistant(t,last){
      <div class="detail">${esc(t.detail)}</div>
      <div class="inquiry" aria-live="polite">${ask}</div>
      ${recommended}${tool}${volume}${finance}${last?`<div id="advice">${advice(t)}</div>`+autoView(t):''}
-     ${facts(s,t)}
+     ${t.scene?(!last?action('resumeScene','重看這張圖','Map','plain smallbtn',project().turns.indexOf(t)):''):facts(s,t)}
     </div></div></article>`
 }
 function suggestions(t) {
   if(!t)return ''
   const s=currentOf(t)
+  if(t.scene)return sceneChips(t.scene)
+  if(t.layoutTrial&&project().turns[project().cursor-1]?.scene)return chip('回到看圖設計','GitBranch','undo')+chip('編輯佈局','Map','map')
   if(t.fromOption&&project().turns[project().cursor-1]?.explore)return chip('回到方案比較','GitBranch','undo')+chip('另存方案','Bookmark','bookmark')
   if(t.explore&&!t.ask)return chip('案件記憶','Bookmark','memory')+chip('回到提案','Target','backPlan')
   if(t.stress!=null)return chip('回到提案','Target','backPlan')+chip('案件記憶','Bookmark','memory')
@@ -475,14 +480,14 @@ function suggestions(t) {
   const example=project().example&&s.kind===E.kinds[0]&&s.v.q===20&&s.v.c===150&&s.v.n===1
   return chip('如果 '+q+' '+E.unit(s)+'呢？','SlidersHorizontal')+
     (example?chip('26 趟，不加車呢？','Target','shortReply','如果變成 26 趟呢？但老闆不想買新車。'):'')+
-    chip('自主探索','GitBranch','explore')+chip('主動設計','Sparkles','plan')+
+    chip('看圖設計','ImagePlus','visual')+chip('自主探索','GitBranch','explore')+chip('主動設計','Sparkles','plan')+
     (s.kind===E.kinds[1]?(t.guard?.fleet==null?chip('如果用兩台呢？','Combine'):chip('案件記憶','Bookmark','memory')):s.blocked?chip('查看平面圖','Map'):chip('中間走道不能走','Route'))+
     (project().variants?.length?chip('比較方案','GitBranch','variants'):chip('試算回收期','Calculator','finance'))
 }
 function welcome(){
   return `<div class="welcome"><div class="welcome-logo">${logo}</div><h1>想改善哪一段作業？</h1><p>直接描述現場，先從你知道的條件開始。</p>
     <div class="examples">${E.examples.map(([n,m],i)=>`<button data-act="seed" data-p="${i}">${icon(['Warehouse','Settings2','Truck'][i],24)}<b>${n}</b><span>${m}</span></button>`).join('')}</div>
-    ${action('image','從平面圖開始','ImagePlus','outline')}</div>`
+    ${action('visual','從照片或平面圖開始','ImagePlus','outline')}</div>`
 }
 function render() {
   const p=project(), t=latest()
@@ -549,6 +554,14 @@ function send(text){
   const res=E.respond(latest(),msg)
   if(res.command==='moveStation')return moveFromText(msg,res.param)
   if(res.command)return act(res.command)
+  if(state().plan?.zones&&['map','layout'].includes(res.tool)&&(res.s.route!==base().route||res.trial&&res.trial.route!==state().route)){
+    const revived=L.resume(project())
+    if(revived&&revived.scene.image===state().plan.image){
+      const corrected=L.command(revived,msg)
+      if(corrected&&!corrected.command)return record(corrected)
+    }
+    return toast('這張圖有設備標註，請回到看圖設計選擇路線或標出禁行區。')
+  }
   if(res.tool==='layout'&&res.s.blocked&&!res.s.plan?.image&&!res.trial&&res.s.route==='繞行待選')res.s.plan=null
   if(res.s.plan?.image&&res.s.route!==base().route&&!res.trial&&res.s.route!=='自訂路線'){
     const p=E.clone(res.s.plan)
@@ -565,7 +578,7 @@ function send(text){
 }
 const AI=globalThis.FreeformAI
 const mode=$('#mode')
-let assist=false,busy=false,withHistory=true,provider=null,aiTicket=null,aiImage='',aiGeneration=0
+let assist=false,busy=false,withHistory=true,provider=null,aiTicket=null,aiImage='',aiImageHeight=0,aiGeneration=0
 const errorText={
   cli_missing:'未找到 Codex CLI，請在這台電腦安裝後重啟。',cli_login:'請先在本機執行 codex login。',
   cli_readonly:'Codex CLI 缺少可寫入的暫存目錄，請檢查本機登入環境。',
@@ -652,7 +665,7 @@ async function callAI(data,controller,service=provider,onStage){
   const response=await fetch('/api/assist',{method:'POST',headers,body:JSON.stringify(data),
     cache:'no-store',redirect:'error',signal})
   const body=await F.readResponse(response,onStage)
-  return AI.proposal(body,data.text,data.context)
+  return data.task==='layout'?V.parse(body):AI.proposal(body,data.text,data.context)
 }
 function settings(info){
   const active=assist
@@ -660,10 +673,10 @@ function settings(info){
   const labels=[
     ['模型',info.model],['服務',info.origin],['適用範圍','目前案件，切換或重新整理後關閉']
   ]
-  const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，只支援文字，會使用該帳號的額度。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
+  const imageNote=info.cli?'透過這台電腦登入的 Codex CLI 傳給雲端模型，會使用該帳號的額度。可選擇單次附圖。':info.vision?'可為單一訊息另選一張圖片。':'此服務只接收文字。'
   dialog(title,`<div class="aiOptions">
     <div class="statusCard">${labels.map(([k,v])=>`<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。探索中的方案數值、推薦代號、工時測試和已填的總投資金額也會送出。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote} 底圖、影片、案件名稱與其他案件不會自動送出。</p>
+    <p>明確的單項調整與尖峰追問可直接在瀏覽器試算。需要模型時，會送出當前訊息、草稿與試算數值、計算結果、設備類型、通道封閉狀態、尖峰條件、有效的設計限制和待補條件。探索中的方案數值、推薦代號、工時測試和已填的總投資金額也會送出。記錄限制或備註的輪次會從歷史摘錄排除。你這次輸入的文字仍會隨請求送出。${imageNote}「看圖設計」僅送這一張圖與本次文字，圖片與標註會存入本機案件及 JSON。選「只問圖片」會附上目前案件資料，圖片不留在案件中。底圖、影片、案件名稱與其他案件不會自動送出。</p>
     <label class="historyOpt"><input type="checkbox" id="historyOpt" ${withHistory?'checked':''}>附上最近四輪的對話摘錄，可能包含先前的看圖說明</label>
     <details class="aiPreview"><summary>查看會送出的案件內容</summary><pre id="aiPacket"></pre></details>
     <p class="muted">模型只會提出試算，按「套用到草稿」才會改動。雲端用量依模型服務計費。「測試連線」只會傳送一句虛構需求，也會呼叫一次模型。</p>
@@ -731,8 +744,7 @@ async function pickAIImage(file) {
     ctx.drawImage(image,0,0,cv.width,cv.height)
     const jpeg=cv.toDataURL('image/jpeg',.80)
     if(jpeg.length>2400000)throw Error()
-    aiImage=jpeg;paintMode();input.focus()
-    if(!input.value){input.value='請看這張圖，哪些現場條件會影響搬運規劃？';resizeInput()}
+    attachDesign(jpeg,Math.round(800*cv.height/cv.width))
   }catch{toast('請選用 16 MB 以內的 JPG、PNG 或 WebP 圖片。')}
   finally{image?.close()}
 }
@@ -740,24 +752,38 @@ async function submitMessage(text){
   if(busy)return
   const invalid=all('#live [data-field]').find(el=>!el.checkValidity())
   if(invalid&&!/保留原案|取消試算/.test(text)){input.value=text;resizeInput();invalid.reportValidity();return}
+  if(!aiImage&&/^(?:回到看圖設計|重看這張圖|繼續看圖)[？?]?$/.test(text.trim())){
+    const restored=L.resume(project())
+    return restored?record(restored):visualDialog()
+  }
+  if(!aiImage&&/^(?:看圖設計|上傳平面圖|辨識設備|看圖規劃)[？?]?$/.test(text.trim()))return visualDialog()
+  if(!aiImage&&/^(?:試試|載入|開啟)?(?:範例平面圖|看圖範例|平面圖範例)[？?]?$/.test(text.trim()))return sampleScene()
   const local=F.local(latest(),text,{ai:assist&&!!provider,image:!!aiImage,variants:project().variants})
+  if(local?.command==='annotate')return markDialog(latest().scene.view==='plan'?'scale':'box')
   if(local?.command==='memory')return memoryDialog()
   if(local?.command)return send(text)
   if(local)return record(local,text)
   if(!assist||!provider||!aiImage&&AI.localAction(text))return send(text)
   const selected=project(),last=latest(),snapshot=JSON.stringify(state())
-  const ticket={text,selected,image:aiImage,controller:new AbortController()}
+  const ticket={text,selected,image:aiImage,height:aiImageHeight,layout:!!aiImage&&$('#imageTask').value==='layout',controller:new AbortController()}
+  if(ticket.layout&&(ticket.height<80||ticket.height>3200)){input.value=text;resizeInput();return toast('圖片比例過長，請裁切或選「只問圖片」。')}
   const current=()=>aiTicket===ticket&&assist&&project()===selected&&latest()===last&&JSON.stringify(state())===snapshot
   aiTicket=ticket;busy=true;aiImage=''
   paintMode()
   const stage=beginProgress(ticket)
   try{
-    const data=AI.packet(selected,text,withHistory)
+    const data=ticket.layout?{text,task:'layout'}:AI.packet(selected,text,withHistory)
     if(ticket.image)data.image=ticket.image
     const result=await callAI(data,ticket.controller,provider,stage)
     if(!current())return
     stage('calculating')
-    const turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
+    let turn
+    if(ticket.layout){
+      const id=crypto.randomUUID(),scene=L.create(result,id,ticket.height,'ai')
+      turn=L.turn(last,text,scene)
+      turn.aiModel=provider.model;turn.aiImage=true
+      selected.images[id]=ticket.image
+    }else turn=F.afterAI(last,text,result,provider.model,!!ticket.image,selected.variants)
     ticket.finish()
     aiTicket=null;busy=false;paintMode();record(turn,text)
   }catch(e){
@@ -925,17 +951,196 @@ function planDialog(initial=null){
   $('#applyPlan').onclick=()=>{
     if(editor.ref.length&&!editor.scale)return toast('請先完成兩點定比例，或復原標記。')
     if(!P.check(editor)||P.length(editor.points)<1)return toast('請確認起終點和路線長度。')
-    if(s.blocked&&P.blocked(editor))return toast('路徑穿越示意圖的封閉區，請增加轉折繞開。')
+    if((s.blocked||editor.zones)&&P.blocked(editor))return toast('路徑穿越已標註區域，請增加轉折繞開。')
     const m=P.measured(editor)
     if(m!=null&&!E.valid('dist',m))return toast('量測距離超出範圍，請重新標定。')
     const old=JSON.parse(planStart)
     const changed=['image','points','scale'].some(k=>JSON.stringify(old[k])!==JSON.stringify(editor[k]))
-    const next=E.patch(s,changed&&m!=null?{dist:m}:{},'圖面量測',{kind:s.kind||'自走車',plan:editor,route:changed?'自訂路線':s.route,invalidate:changed})
+    const next=E.patch(s,changed&&m!=null?{dist:m}:{},'圖面量測',{kind:s.kind||'',plan:editor,route:changed?'自訂路線':s.route,invalidate:changed})
     const trial=!!latest()?.trial
     close()
     record(E.makeTurn(trial?base():next,'套用編輯後的平面圖',{trial:trial?next:null,tool:'map',note:changed?'路徑已更新，舊實測時間不再沿用。':'已儲存圖面。'}))
   }
   redraw()
+}
+function visualDialog(){
+  const connected=assist&&provider?.vision
+  const last=project().turns.slice(0,project().cursor+1).findLastIndex(t=>t.scene)
+  dialog('看圖設計',`<div class="visualIntro">
+    <p>用平面圖標出設備與停靠點，比較繞行方向。現場照片可用來核對設備與配置。</p>
+    ${last>=0?action('resumeScene','繼續上次的標註','Map','outline',last):''}
+    <button class="sceneSample" data-act="sampleScene">${V.sample()}<span>${icon('Sparkles')}試用範例平面圖 ${icon('ChevronRight')}</span></button>
+    <div class="row wrap">${action('image','選本機圖片','Paperclip','outline')}
+      ${connected?action('pickAI','AI 附圖','Sparkles','solid'):action('model','連接 AI','Sparkles','outline')}</div>
+    <p class="muted">本機可找出平面圖上的實心色塊。辨識設備名稱與照片配置建議需連接支援看圖的模型，並明確選擇 AI 附圖。</p></div>`)
+}
+function attachDesign(jpeg,height){
+  if(!assist||!provider?.vision||busy)return
+  aiImage=jpeg;aiImageHeight=height
+  $('#imageTask').value='layout'
+  paintMode();input.focus()
+  if(!input.value){input.value='請標出設備，建議取放位置與搬運動線。';resizeInput()}
+}
+function sceneChips(s){
+  if(s.view!=='plan')return chip('補標設備','SquarePen','markScene','box')+chip('加入平面圖','Map','image')
+  const rows=L.solve(s).rows
+  const demo=s.source==='sample'&&!s.scale
+  return (demo?chip('用圖上 10 m 定比例','Ruler','shortReply','用圖上 10 m 定比例'):'')+
+    chip('標註與定比例','SquarePen','markScene')+
+    (rows.length?chip('試算路線','Route','stageScene'):'')+
+    s.avoid.map(side=>chip('恢復'+side,'Undo2','shortReply')).join('')
+}
+function sceneSvg(s,result,editing=false,pending=null){
+  const {height:h}=s,src=project().images[s.image]
+  const poly=(pts,color,width,dash='')=>`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" stroke="${color}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${width}" stroke-dasharray="${dash}"/>`
+  const dot=([x,y],label,fill)=>`<circle cx="${x}" cy="${y}" r="${label?19:8}" fill="${fill}" stroke="white" stroke-width="3"/><text x="${x}" y="${y+7}" text-anchor="middle" font-size="21" font-weight="bold" fill="white">${label}</text>`
+  const paths=result.rows.filter(r=>r!==result.selected).map(r=>poly(r.points,'#526da3',4,'10 7')).join('')
+  const line=result.selected?.points,marks=s.docks.map(o=>dot(L.position(s,o.station),o.station,'#087458')).join('')
+  const ruler=s.ref.length?poly(s.ref,'#9e6009',4)+s.ref.map(p=>dot(p,'','#9e6009')).join(''):''
+  return `<svg class="sceneMap ${editing?'markable':''}" role="img" aria-label="設備標註與候選動線" viewBox="0 0 800 ${h}">
+    <image href="${src}" width="800" height="${h}"/>${P.boxes(L.zones(s))}${paths}
+    ${line?poly(line,'white',11)+poly(line,'#03805f',6):''}${marks}${ruler}${pending?dot(pending,'','#c46520'):''}</svg>`
+}
+function sceneCard(t){
+  const s=t.scene,r=L.solve(s),plan=s.view==='plan',selected=r.selected
+  const label=s.source==='ai'?'AI 標註':s.source==='sample'?'範例 · 本機辨識':'本機標註'
+  const options=r.rows.map(row=>{
+    const metric=row.meters==null?'未定比例':E.fmt(row.meters)+' m'
+    const speed=currentOf(t).v.speed
+    const travel=speed&&row.meters!=null?' · 來回行駛 '+E.fmt(2*row.meters/speed,1)+' 秒':''
+    return `<button data-act="sceneRoute" data-p="${row.side}" aria-pressed="${row===selected}">
+      <b>${row.side}${row===r.best&&r.rows.length>1?' · 較短':''}</b>
+      <span>${metric} · ${row.turns} 轉折${travel}</span></button>`
+  }).join('')
+  const list=s.objects.map((o,i)=>`<button data-act="sceneItem" data-p="${i}" title="編輯 ${i+1} 號標註"><b>${i+1}</b>${esc(o.label)}${o.confidence==='uncertain'?' ?':''}${icon('Pencil',13)}</button>`).join('')
+  return `<section class="toolcard sceneCard" aria-label="看圖設計">
+    <div class="toolhead">${icon('Map')}<b>看圖設計</b><span>${label} · 待核對</span></div>
+    ${sceneSvg(s,r)}
+    ${options?`<div class="sceneOptions">${options}</div>`:''}
+    ${s.avoid.length?`<p class="sceneClosed">已排除 ${s.avoid.join('、')}</p>`:''}
+    <div class="sceneTags">${list}</div>
+    <div class="sceneActions">${action('markScene',plan?'標註與定比例':'補標設備','SquarePen','outline',plan?'':'box')}
+      ${selected?action('stageScene','試算路線','Route','solid'):!plan?action('image','加入平面圖','Map','solid'):''}</div>
+    ${s.observation?`<details class="sceneNote" ${!plan?'open':''}><summary>${s.source==='ai'?'初次看圖建議':'辨識依據'}</summary><p>${esc(s.observation)}</p></details>`:''}
+    <small>${plan?'綠線為選定路徑，虛線為其他候選。僅避開已標註的框，未核對淨寬、轉彎或現場安全。':'透視與遮擋會影響位置判讀，照片不換算距離。'} 點編號修正名稱，或說「2 號是貨架」。</small>
+  </section>`
+}
+function editObject(index){
+  const t=latest(),o=t?.scene?.objects[index]
+  if(!o)return
+  dialog('編輯 '+(index+1)+' 號標註',`<form id="objectForm"><label class="stack">名稱<input id="objectLabel" value="${esc(o.label)}" maxlength="40" required></label>
+    <p class="muted spaced">設備框在規劃時都視為無法穿越的區域。若是錯誤標註，可移除後重畫。</p>
+    ${t.scene.view==='plan'?`<div class="row wrap spaced"><label>停靠點 <select id="assignTo"><option value="A">取貨 A</option><option value="B">交貨 B</option></select></label>
+      <select id="assignSide" aria-label="設備側邊">${['右','左','上','下'].map(side=>`<option value="${side}">${side}側</option>`).join('')}</select>
+      <button type="button" id="assignDock" class="outline">移到這裡</button></div>`:''}
+    <div class="endrow"><button type="button" id="removeObject" class="danger">移除圖框</button><div class="grow"></div>
+    ${action('close','取消','','outline')}<button class="solid" type="submit">儲存名稱</button></div></form>`)
+  const apply=(a,msg)=>{
+    if(t!==latest())return close()
+    const next=L.change(t,msg,{index,...a})
+    if(next.note)return toast(next.note)
+    close();record(next)
+  }
+  $('#objectForm').onsubmit=e=>{
+    e.preventDefault()
+    const label=$('#objectLabel').value.trim()
+    if(!label)return toast('請填寫標註名稱。')
+    apply({type:'rename',label},(index+1)+' 號改成'+label)
+  }
+  $('#removeObject').onclick=()=>apply({type:'remove'},'移除 '+(index+1)+' 號框')
+  if($('#assignDock'))$('#assignDock').onclick=()=>{
+    const station=$('#assignTo').value,side=$('#assignSide').value
+    apply({type:'assign',station,side},station+' 站放在 '+(index+1)+' 號'+side+'側')
+  }
+}
+function markDialog(initial=''){
+  const t=latest()
+  if(!t?.scene)return
+  let s=E.clone(t.scene),pending=null,mode=initial||(s.docks.length===2?'scale':!L.position(s,'A')?'A':'B')
+  const steps=[]
+  const modes=s.view==='plan'?[['A','取貨 A'],['B','交貨 B'],['box','加禁行區'],['scale','定比例']]:[['box','補標設備']]
+  dialog('標註圖面',`<div class="sceneTools row wrap">${modes.map(([k,v])=>`<button class="outline" data-mark="${k}">${v}</button>`).join('')}
+    <button id="undoMark" class="icon" aria-label="復原標註">${icon('Undo2')}</button></div>
+    <p id="markTip" class="muted"></p><div id="markCanvas"></div>
+    <div id="markScale" class="row wrap spaced"><label>實長（公尺） <input id="markMeters" type="number" min=".01" max="100000" step="any" inputmode="decimal" placeholder="量測值"></label></div>
+    <div class="endrow">${action('close','取消','','plain')}<button id="saveMarks" class="solid">更新標註與動線</button></div>`,'large')
+  const cv=$('#markCanvas')
+  function draw(){
+    cv.innerHTML=sceneSvg(s,L.solve(s),true,pending)
+    $('#undoMark').disabled=!steps.length&&!pending
+    $('#markScale').hidden=mode!=='scale'
+    $('#markTip').textContent=mode==='scale'?(pending?'點第二點，依輸入的實長定比例。':s.scale?'已標定，可更新或重新選第一點。':'輸入實長，再依序點選標尺兩端。'):
+      mode==='box'?(pending?'點選矩形對角。':'點選矩形第一個角落。'):'點設備旁的空地設定 '+mode+' 站。'
+    for(const b of all('[data-mark]'))b.setAttribute('aria-pressed',String(b.dataset.mark===mode))
+    const old=box.querySelector('.error');if(old)old.remove()
+  }
+  for(const b of all('[data-mark]'))b.onclick=()=>{pending=null;mode=b.dataset.mark;draw()}
+  $('#undoMark').onclick=()=>{if(pending)pending=null;else if(steps.length)s=steps.pop();draw()}
+  cv.onclick=e=>{
+    const svg=cv.querySelector('svg'),pt=svg.createSVGPoint()
+    pt.x=e.clientX;pt.y=e.clientY
+    const a=pt.matrixTransform(svg.getScreenCTM().inverse())
+    if(a.x<0||a.x>800||a.y<0||a.y>s.height)return
+    const p=[a.x,a.y]
+    const norm=([x,y])=>[Math.round(x*1000/800),Math.round(y*1000/s.height)]
+    let action
+    if(mode==='box'||mode==='scale'){
+      if(!pending){pending=p;return draw()}
+      if(mode==='scale'){
+        const meters=Number($('#markMeters').value)
+        if(!E.valid('dist',meters))return toast('請輸入兩點距離，然後再點第二點。')
+        action={type:'scale',ref:[pending,p],meters}
+      }else{
+        const [x1,y1]=norm(pending),[x2,y2]=norm(p)
+        action={type:'box',x:Math.min(x1,x2),y:Math.min(y1,y2),w:Math.abs(x2-x1),h:Math.abs(y2-y1)}
+      }
+    }else{
+      const [x,y]=norm(p)
+      action={type:'locate',station:mode,x,y}
+    }
+    try{
+      const next=L.edit(s,action)
+      steps.push(s);s=next;pending=null
+      if(mode==='A'&&!L.position(s,'B'))mode='B'
+      draw()
+    }catch(e){toast(e.message)}
+  }
+  $('#saveMarks').onclick=()=>{
+    if(t!==latest())return close()
+    if(pending)return toast('請選完第二點，或按復原。')
+    if(!steps.length)return toast('請先在圖上標註。')
+    close();record(L.turn(t,'更新圖面標註',s))
+  }
+  draw()
+}
+function analyzeRaster(cv,photo=false){
+  if(photo)return {view:'photo',observation:'照片保留在本機。可新增圖框並補名稱，使用 AI 附圖可取得配置建議。',objects:[],docks:[]}
+  const mini=document.createElement('canvas'),r=Math.min(1,640/Math.max(cv.width,cv.height))
+  mini.width=Math.max(1,Math.round(cv.width*r));mini.height=Math.max(1,Math.round(cv.height*r))
+  const ctx=mini.getContext('2d')
+  ctx.drawImage(cv,0,0,mini.width,mini.height)
+  return V.detect(ctx.getImageData(0,0,mini.width,mini.height).data,mini.width,mini.height)
+}
+function beginScene(cv,jpeg,source='local',photo=false){
+  const id=crypto.randomUUID(),h=Math.round(800*cv.height/cv.width)
+  const scene=L.create(analyzeRaster(cv,photo),id,h,source)
+  const msg=source==='sample'?'用範例平面圖比較兩條搬運動線':photo?'在本機標註這張照片':'在本機找出平面圖的設備框'
+  const t=L.turn(latest(),msg,scene)
+  project().images[id]=jpeg
+  close();record(t)
+}
+async function sampleScene(){
+  const selected=project(),last=latest()
+  const image=new Image()
+  try{
+    image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(V.sample())
+    await image.decode()
+    if(selected!==project()||last!==latest())return
+    const cv=document.createElement('canvas')
+    cv.width=1000;cv.height=600
+    cv.getContext('2d').drawImage(image,0,0)
+    beginScene(cv,cv.toDataURL('image/jpeg',.88),'sample')
+  }catch{toast('範例圖載入失敗，請重新整理後再試。')}
 }
 async function imageFile(file) {
   if(!file)return
@@ -950,11 +1155,25 @@ async function imageFile(file) {
     cv.width=Math.max(1,Math.round(img.width*ratio));cv.height=Math.max(1,Math.round(img.height*ratio))
     const ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,cv.width,cv.height)
     ctx.drawImage(img,0,0,cv.width,cv.height);img.close()
-    const id=crypto.randomUUID()
-    current.images[id]=cv.toDataURL('image/jpeg',.78)
-    const p=P.fresh('原路線');p.height=h;p.image=id;p.points=[[100,h/2],[400,h/2],[700,h/2]]
-    planDialog(p)
-    toast('已載入本機底圖，請定位站點並標定比例。')
+    const jpeg=cv.toDataURL('image/jpeg',.78)
+    const connected=assist&&provider?.vision
+    dialog('這張圖片怎麼用？',`<div class="visualIntro">
+      <img class="sceneThumb" alt="本機圖片預覽" src="${jpeg}">
+      <p>圖片目前只在這台裝置。僅等比例俯視圖適合量距。</p>
+      <div class="row wrap"><button class="solid" id="detectLocal">平面圖 · 找圖框</button>
+      <button class="outline" id="photoLocal">照片 · 手動標註</button>
+      <button class="outline" id="manualMap">只當平面底圖</button></div>
+      <p class="muted">本機辨識適合分離的深色實心框，名稱及通行範圍需核對。${connected?'選 AI 附圖後，按送出才會傳給模型。':'要辨識設備名稱，可先連接 AI，再選「AI 附圖」。'}</p>
+      ${connected?'<button class="outline" id="useVision">改用 AI 附圖</button>':action('model','連接 AI','Sparkles','plain')}</div>`)
+    $('#detectLocal').onclick=()=>beginScene(cv,jpeg)
+    $('#photoLocal').onclick=()=>beginScene(cv,jpeg,'local',true)
+    $('#manualMap').onclick=()=>{
+      const id=crypto.randomUUID()
+      current.images[id]=jpeg
+      const p=P.fresh('原路線');p.height=h;p.image=id;p.points=[[100,h/2],[400,h/2],[700,h/2]]
+      planDialog(p)
+    }
+    if(connected)$('#useVision').onclick=()=>{close();pickAIImage(file)}
   }catch{toast('無法讀取圖片，請換一個檔案。')}
 }
 function exportJSON(){
@@ -972,6 +1191,8 @@ function checkCase(payload){
   if(p.variants!=null&&(!Array.isArray(p.variants)||p.variants.some(v=>!v?.state||typeof v.name!=='string'||v.name.length>56)))throw Error()
   const saved=(p.variants||[]).map(v=>({s:v.state,msg:'',lead:'',detail:''}))
   for(const t of [...p.turns,...saved]){
+    if(Object.hasOwn(t,'scene')&&(!L.valid(t.scene)||!Object.hasOwn(p.images,t.scene.image)||t.tool!=='vision'||t.explore||t.ranking))throw Error()
+    if(t.layoutTrial!==undefined&&(t.layoutTrial!==true||!t.trial?.plan||t.tool!=='map'))throw Error()
     if(!M.validTurn(t)||!X.validTurn(t)||t.burst&&!F.validBurst(t.burst))throw Error()
     delete t.guard
     if(t.ranking&&(!Object.hasOwn(F.titles,t.ranking.by)||!Array.isArray(t.ranking.rows)||
@@ -982,7 +1203,7 @@ function checkCase(payload){
       if(!['',...E.kinds].includes(s.kind)||typeof s.route!=='string'||typeof s.src!=='object'||!s.src)throw Error()
       for(const v of [s.v,s.customer])for(const [k,x] of Object.entries(v))if(!E.valid(k,x))throw Error()
       if(s.included!=null&&(!Array.isArray(s.included)||s.included.some(k=>k!=='load'&&k!=='wait')||!s.v.c||s.included.reduce((n,k)=>n+(s.v[k]??0),0)>s.v.c+1e-8))throw Error()
-      if(s.plan&&(!P.check(s.plan)||s.plan.image&&!Object.hasOwn(p.images,s.plan.image)))throw Error()
+      if(s.plan&&(!P.check(s.plan)||s.plan.zones&&P.blocked(s.plan)||s.plan.image&&!Object.hasOwn(p.images,s.plan.image)))throw Error()
     }
   }
   p.id=crypto.randomUUID()
@@ -1276,7 +1497,8 @@ function help(){
     <h3>關鍵追問與工時波動</h3><p>先回答「可以分批叫料」或「不能分批叫料」。工時吃緊時，按「工時壓力測試」比較每趟多花 1、3 或 5 秒的結果。說「如果每趟多花 3 秒呢？」只預覽，說「每趟預留 3 秒」才加入本案，原始量測會保留。緩衝秒數和每小時預留百分比會分開計算。</p>
     <h3>案件記憶與主動設計</h3><p>說「不加車，因為預算已用完」或「裝卸至少 35 秒」。遇到產能或排隊瓶頸，會依限制比較可試的做法。按「排除」可記下理由。從上方書籤查看記憶或重新納入，也能用上一步復原。主動設計不會自動修改草稿。</p>
     <h3>反向設計</h3><p>試試「如果多 6 趟，但我不想多買一台車」。回答「上下料 40 秒」就能查看該段的目標。這些時間是待驗證的試算，按套用才會改草稿。</p>
-    <h3>用圖面補距離</h3><p>按迴紋針加入 JPG、PNG 或 WebP。在圖上點兩個位置定比例，拖動 A、B，再加上轉折。系統不會自動辨識設備。</p>
+    <h3>看圖設計</h3><p>按迴紋針加入圖片。等比例平面圖可在本機找實心圖框，或用「AI 附圖」辨識設備。先核對框，再試「2 號是貨架」「A 站放在 1 號右側」「走下側」。按「標註與定比例」補禁行區、移動站點或指定實長，最後按「試算路線」。照片只供標註及配置建議。</p>
+    ${action('sampleScene','試用範例平面圖','Map','outline')}
     <h3>估算方式</h3><p>優先用實測總時間，否則以兩倍單程距離除以車速，加上裝卸和等待。每台可跑完整趟數向下取整，再算最低台數。使用率依完整一小時估計。</p>
     <h3>另存與比較</h3><p>把一台車改善裝卸和兩台車的條件分別另存。在「比較方案」選完整方案或合併部分數值。「挑選方案」會把需求和預留比例統一，再依產能、台數、投資或回收期排序。</p>
     <h3>試算尖峰</h3><p>試著說「訂單都擠在前十分鐘」。卡片會比較完成量與排隊時間，拖動到單筆數即可重算。也可從「工具」貼上整點後的逐筆到單秒數，調整共用工站和停機。</p>
@@ -1296,7 +1518,7 @@ function act(id,param=''){
   switch(id){
     case 'cancelAI':cancelAI(true);break
     case 'stopAI':resetAI();close();toast('已關閉 AI，接下來只用本機規則。');break
-    case 'pickAI':$('#visionUpload').click();break
+    case 'pickAI':close();$('#visionUpload').click();break
     case 'clearAI':aiImage='';paintMode();break
     case 'sidebar':showNav(matchMedia('(max-width:840px)').matches?!document.body.classList.contains('nav-open'):document.body.classList.contains('nav-hidden'));break
     case 'new':add(E.newCase());input.focus();break
@@ -1385,6 +1607,17 @@ function act(id,param=''){
     case 'variants':variants();break
     case 'data':dataDialog();break
     case 'finance':dataDialog(true);break
+    case 'visual':visualDialog();break
+    case 'resumeScene':{
+      const restored=L.resume(p,Number(param))
+      if(restored){close();record(restored)}
+      break
+    }
+    case 'sampleScene':sampleScene();break
+    case 'markScene':markDialog(param);break
+    case 'stageScene':if(latest()?.scene)record(L.stage(latest()));break
+    case 'sceneRoute':if(latest()?.scene)record(L.change(latest(),'選擇'+param+'路線',{type:'choose',side:param}));break
+    case 'sceneItem':editObject(+param);break
     case 'map':planDialog();break
     case 'image':$('#upload').click();break
     case 'openFile':$('#import').click();break
@@ -1395,7 +1628,7 @@ function act(id,param=''){
     case 'print':close();window.print();break
   }
 }
-$('#tools').innerHTML=[['explore','自主探索','GitBranch'],['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
+$('#tools').innerHTML=[['visual','看圖設計','ImagePlus'],['sampleScene','範例平面圖','Map'],['explore','自主探索','GitBranch'],['plan','主動設計','Sparkles'],['stress','工時壓力測試','Gauge','1'],['memory','案件記憶','Bookmark'],['model','AI 對話設定','Sparkles'],['say','情境試算','SlidersHorizontal','試算不同條件'],['say','反向設計','Target','維持現有台數，分析改善空間'],['map','編輯 2D 佈局','Route'],['space','立體草圖','Box'],['finance','試算回收期','Calculator'],['data','案件資料','ListChecks'],['video','影片計時','Play'],['peak','試算尖峰','ChartColumn'],['bookmark','另存方案','Bookmark'],['variants','比較方案','GitBranch'],['report','方案摘要','FileText']].map(([a,t,i,p])=>action(a,t,i,'plain',p)).join('')
 document.addEventListener('click',e=>{
   if(!e.target.closest('#tools,[data-act="tools"]'))toggleTools(false)
   const b=e.target.closest('button[data-act]')

@@ -34,20 +34,24 @@ module.exports = function createGateway(AI) {
   }
   function payload(cfg,data) {
     if(!data||typeof data.text!=='string'||!data.text.trim()||data.text.length>2000)fail('invalid_message',400)
-    const safe=JSON.stringify({message:data.text,context:AI.context(data.context)})
+    const layout=data.task==='layout'
+    if(layout&&!data.image)fail('invalid_image',400)
+    const schema=layout?AI.vision.schema:AI.schema
+    const instructions=layout?AI.vision.instructions:system
+    const safe=JSON.stringify(layout?{message:data.text}:{message:data.text,context:AI.context(data.context)})
     const content=[{type:'input_text',text:safe}]
     if(data.image!=null){
       if(!cfg.vision||typeof data.image!=='string'||data.image.length>maxImage||
         !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(data.image))fail('invalid_image',400)
       content.push({type:'input_image',image_url:data.image,detail:'auto'})
     }
-    if(cfg.mode==='codex')return {instructions:system,input:safe,schema:AI.schema}
+    if(cfg.mode==='codex')return {instructions,input:safe,schema,...(data.image?{image:data.image}:{})}
     if(cfg.mode==='chat'){
       const contract='只輸出一個符合此 JSON Schema 的 JSON 物件，沒有 Markdown 或前言。\n'+JSON.stringify(AI.schema)
       return {model:cfg.model,messages:[{role:'system',content:system+'\n'+contract},{role:'user',content:safe}],max_tokens:1200}
     }
-    return {model:cfg.model,instructions:system,store:false,max_output_tokens:1200,
-      input:[{role:'user',content}],text:{format:{type:'json_schema',name:'freeform_turn',strict:true,schema:AI.schema}}}
+    return {model:cfg.model,instructions,store:false,max_output_tokens:layout?2300:1200,
+      input:[{role:'user',content}],text:{format:{type:'json_schema',name:layout?'freeform_layout':'freeform_turn',strict:true,schema}}}
   }
   function output(cfg,data){
     if(cfg.mode==='chat'){
@@ -104,7 +108,7 @@ module.exports = function createGateway(AI) {
       if(typeof raw!=='string'||raw.length>12000)fail('invalid_response')
       try{
         const result=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''))
-        return AI.proposal(result,data.text,data.context)
+        return data.task==='layout'?AI.vision.parse(result):AI.proposal(result,data.text,data.context)
       }catch{fail('invalid_response')}
     }catch(e){
       if(control.signal.aborted)fail(signal?.aborted?'cancelled':'timeout',signal?.aborted?499:504)
@@ -112,7 +116,7 @@ module.exports = function createGateway(AI) {
       fail('unavailable')
     }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
   }
-  const files=['index.html','style.css','app.js','assist.js','flow.js','advisor.js','explore.js','review.js','engine.js','plan.js','icons.js']
+  const files=['index.html','style.css','app.js','assist.js','flow.js','advisor.js','explore.js','vision.js','layout.js','review.js','engine.js','plan.js','icons.js']
   function reply(status,body,type='application/json'){
     const headers={'Content-Type':type+'; charset=utf-8','Cache-Control':'private, no-store',
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',

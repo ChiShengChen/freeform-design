@@ -1,0 +1,133 @@
+{
+  "plan": {
+    "model": "gpt-6.3-astra",
+    "stages": [
+      "started",
+      "thinking",
+      "checking"
+    ],
+    "result": {
+      "view": "plan",
+      "observation": "左側為 A 取貨站，右側為 B 交貨站，中央設有貨架。建議將停靠點分別設於 A 站右側及 B 站左側，搬運路線可考慮繞行貨架下方。停靠位置為推測，實際通行條件尚待確認。",
+      "objects": [
+        {
+          "label": "A 取貨站",
+          "kind": "station",
+          "confidence": "clear",
+          "x": 44,
+          "y": 377,
+          "w": 156,
+          "h": 246
+        },
+        {
+          "label": "中央貨架",
+          "kind": "rack",
+          "confidence": "clear",
+          "x": 390,
+          "y": 248,
+          "w": 220,
+          "h": 444
+        },
+        {
+          "label": "B 交貨站",
+          "kind": "station",
+          "confidence": "clear",
+          "x": 805,
+          "y": 377,
+          "w": 151,
+          "h": 246
+        }
+      ],
+      "docks": [
+        {
+          "station": "A",
+          "x": 240,
+          "y": 500
+        },
+        {
+          "station": "B",
+          "x": 765,
+          "y": 500
+        }
+      ]
+    }
+  },
+  "oblique": {
+    "model": "gpt-6.3-astra",
+    "stages": [
+      "started",
+      "thinking",
+      "checking"
+    ],
+    "result": {
+      "view": "photo",
+      "observation": "左側 A 倉設有多排貨架及待取貨物，右側 B 線設有滾筒輸送設備，中間可見載貨搬運車及虛線路徑。推測由 A 倉取貨後配送至 B 線。建議在貨架出口及輸送線前端各設專用交接區，兩區間保留搬運走道。實際尺寸與通行條件仍待確認。",
+      "objects": [
+        {
+          "label": "A倉前排貨架",
+          "kind": "rack",
+          "confidence": "clear",
+          "x": 64,
+          "y": 245,
+          "w": 142,
+          "h": 505
+        },
+        {
+          "label": "A倉中排貨架",
+          "kind": "rack",
+          "confidence": "clear",
+          "x": 113,
+          "y": 174,
+          "w": 142,
+          "h": 505
+        },
+        {
+          "label": "A倉後排貨架",
+          "kind": "rack",
+          "confidence": "clear",
+          "x": 162,
+          "y": 104,
+          "w": 141,
+          "h": 430
+        },
+        {
+          "label": "A倉待取貨棧板",
+          "kind": "station",
+          "confidence": "clear",
+          "x": 230,
+          "y": 468,
+          "w": 81,
+          "h": 236
+        },
+        {
+          "label": "載貨搬運車",
+          "kind": "machine",
+          "confidence": "clear",
+          "x": 447,
+          "y": 359,
+          "w": 106,
+          "h": 358
+        },
+        {
+          "label": "B線滾筒輸送機",
+          "kind": "machine",
+          "confidence": "clear",
+          "x": 661,
+          "y": 248,
+          "w": 222,
+          "h": 460
+        },
+        {
+          "label": "B線加工設備",
+          "kind": "machine",
+          "confidence": "uncertain",
+          "x": 773,
+          "y": 97,
+          "w": 76,
+          "h": 325
+        }
+      ],
+      "docks": []
+    }
+  }
+}

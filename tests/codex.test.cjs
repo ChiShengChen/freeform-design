@@ -62,7 +62,7 @@ test('errors, empty or fabricated edits and oversized output do not apply and le
   const cfg=codexConfig({},async()=>{throw Error('private provider text')})
   await assert.rejects(interpret(cfg,input),{message:'unavailable'})
 })
-test('the CLI is text only and a cancelled turn never runs or updates the project',async()=>{
+test('the CLI rejects malformed JPEGs and a cancelled turn never runs or updates the project',async()=>{
   let calls=0
   const controller=new AbortController()
   const cfg=codexConfig({},async({args})=>{calls++;controller.abort();await write(args,JSON.stringify(answer))})
@@ -81,7 +81,7 @@ test('the loopback API exposes CLI consent details and starts only one request a
     await write(args,JSON.stringify(answer))
   })
   const info=await (await handle(new Request(origin+'/api/ai/status'),{cfg})).json()
-  assert.equal(info.cli,true);assert.equal(info.vision,false)
+  assert.equal(info.cli,true);assert.equal(info.vision,true)
   assert.equal((await handle(post(input,{'X-Freeform-Opt-In':'no'}),{cfg})).status,403)
   assert.equal((await handle(post(input,{Origin:'https://example.com'}),{cfg})).status,403)
   assert.equal(calls,0)
@@ -127,4 +127,46 @@ test('a redundant fleet reference can be dropped only for an explicitly unchange
   const context={...packet.context,trial:{kind:'自走車',v:{n:2}}}
   assert.throws(()=>AI.proposal(raw,text,context))
   assert.deepEqual(AI.proposal({...raw,base:'draft'},text,context).edits,[q,reserve])
+})
+
+test('a single opted-in CLI attachment is private, temporary and absent from stdin and subsequent turns',async()=>{
+  const bytes=await fs.readFile(require.resolve('../docs/media/freeform-layout.jpg'))
+  const image='data:image/jpeg;base64,'+bytes.toString('base64')
+  const vision={view:'unknown',observation:'請確認設備。',objects:[],docks:[]}
+  const dirs=[]
+  let calls=0
+  const cfg=codexConfig({},async({args,cwd,prompt})=>{
+    dirs.push(cwd)
+    calls++
+    assert.doesNotMatch(prompt,/base64|private/)
+    assert.equal(args[args.indexOf('--sandbox')+1],'read-only')
+    if(calls===1){
+      const file=args[args.indexOf('--image')+1]
+      assert.equal(file,path.join(cwd,'frame.jpg'))
+      assert.deepEqual(await fs.readFile(file),bytes)
+      if(process.platform!=='win32')assert.equal((await fs.stat(file)).mode&0o777,0o600)
+      assert.deepEqual(JSON.parse(await fs.readFile(path.join(cwd,'schema.json'),'utf8')),AI.vision.schema)
+      assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)),{message:'看圖'})
+      await write(args,JSON.stringify(vision))
+    }else{
+      assert.ok(!args.includes('--image'))
+      await write(args,JSON.stringify(answer))
+    }
+  })
+  const data={...input,text:'看圖',task:'layout',image}
+  assert.equal((await handle(post(data),{cfg})).status,403)
+  assert.equal(calls,0)
+  const res=await handle(post(data,{'X-Freeform-Image':'once'}),{cfg})
+  assert.equal(res.status,200)
+  assert.deepEqual(await res.json(),vision)
+  await interpret(cfg,input)
+  assert.equal(calls,2)
+  for(const dir of dirs)await assert.rejects(fs.access(dir))
+})
+test('an image provider failure still cleans up the per-turn attachment',async()=>{
+  const data=await fs.readFile(require.resolve('../docs/media/freeform-perspective.jpg'))
+  let dir
+  const cfg=codexConfig({},async({cwd})=>{dir=cwd;throw Error('private diagnostic')})
+  await assert.rejects(interpret(cfg,{text:'這是什麼',task:'layout',image:'data:image/jpeg;base64,'+data.toString('base64')}),/unavailable/)
+  await assert.rejects(fs.access(path.join(dir,'frame.jpg')))
 })

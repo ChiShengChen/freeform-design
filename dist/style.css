@@ -509,3 +509,47 @@ button.ingress{margin:0;display:inline-flex;gap:5px;min-height:34px;font-size:.8
   .optionTop{font-size:.92rem}
   .optionProbes>span{font-size:.8rem}
 }
+
+/* Visual review keeps the editable evidence next to the proposed route. */
+.visualIntro{display:grid;gap:14px}
+.sceneSample{display:grid;text-align:left;justify-content:stretch;gap:0;overflow:hidden;border:1px solid var(--line);padding:0;color:var(--deep);background:var(--tint)}
+.sceneSample:hover{border-color:#83b69e}
+.sceneSample svg:not(.symbol),.sceneThumb{width:100%;height:auto;max-height:260px;object-fit:contain}
+.sceneSample span{display:flex;gap:8px;align-items:center;justify-content:center;padding:12px;font-weight:600}
+.sceneCard .toolhead{padding-bottom:9px}
+.sceneMap{display:block;width:100%;height:auto;max-height:380px;border-radius:10px;background:var(--tint);user-select:none}
+.sceneMap.markable{max-height:57dvh;cursor:crosshair;touch-action:manipulation}
+.sceneOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(156px,100%),1fr));gap:8px;margin-top:10px}
+.sceneOptions button{white-space:normal;display:flex;flex-direction:column;align-items:flex-start;line-height:1.42;gap:2px;padding:8px 12px;border:1px solid var(--line);text-align:left}
+.sceneOptions button b{display:flex;align-items:center;gap:7px}
+.sceneOptions button b:before{content:'';width:17px;border-top:2px dashed #526da3}
+.sceneOptions button span{color:var(--soft);font-size:.84rem}
+.sceneOptions button[aria-pressed=true],.sceneTools button[aria-pressed=true]{background:#ecf8f2;border-color:#84b8a0;color:var(--deep)}
+.sceneOptions button[aria-pressed=true] b:before{border-top:3px solid #03805f}
+.sceneOptions button[aria-pressed=true] span{color:var(--deep)}
+.sceneTags,.sceneActions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:13px}
+.sceneTags button{border-radius:8px;background:#f1f5fa;min-height:33px;font-size:.84rem;line-height:1.35;color:#284c78;max-width:100%;overflow-wrap:anywhere;padding:6px 9px;gap:6px}
+.sceneTags button b{display:grid;place-items:center;border-radius:50%;height:19px;min-width:19px;font-size:.79rem;background:#2a608f;color:white}
+.sceneTags .symbol{opacity:.68}
+.sceneActions{justify-content:flex-end}
+.sceneCard small,.sceneNote{display:block;color:var(--soft);line-height:1.55;margin-top:10px;font-size:.85rem}
+.sceneNote summary{cursor:pointer;color:var(--deep)}
+.sceneNote p{margin-top:4px}
+.sceneClosed{color:#a44c1c;font-size:.89rem;padding-top:6px}
+#markTip{margin:10px 0}
+#markMeters{width:128px}
+#imageTask{padding:4px 26px 4px 7px;font-size:.85rem}
+@media(max-width:600px){
+  .sceneCard.toolcard{padding:10px}
+  .sceneActions button{flex:1;padding:0 6px;gap:4px;font-size:.84rem;min-height:42px}
+  .sceneOptions{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .sceneOptions button{padding:7px 8px;font-size:.85rem}
+  .sceneOptions button span{font-size:.8rem}
+  .sceneOptions button b:before{width:12px}
+  .sceneTags{gap:5px}
+  .sceneTags button{font-size:.81rem;min-height:37px}
+  .sceneTools{gap:5px}
+  .sceneTools button{padding:0 8px}
+  #pendingImage{flex-wrap:wrap}
+  #imageTask{font-size:.81rem}
+}

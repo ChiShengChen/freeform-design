@@ -10,23 +10,35 @@
   }
   function fresh(r){return {height:360,points:route(r),scale:null,ref:[],pins:[],image:null}}
   function measured(p){return p.scale?Math.round(length(p.points)*p.scale*100)/100:null}
+  function hits(a,b,box){
+    let lo=0,hi=1
+    for(const [axis,min,max] of [[0,box.x,box.x+box.w],[1,box.y,box.y+box.h]]){
+      const step=b[axis]-a[axis]
+      if(!step){if(a[axis]<min||a[axis]>max)return false;continue}
+      const x=(min-a[axis])/step,y=(max-a[axis])/step
+      lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y))
+    }
+    return lo<=hi
+  }
   function blocked(p){
-    if(p.image)return false
-    return p.points.slice(1).some((b,i)=>{
-      const a=p.points[i]
-      let lo=0,hi=1
-      for(const [axis,min,max] of [[0,304,496],[1,148,212]]){
-        const step=b[axis]-a[axis]
-        if(!step){if(a[axis]<min||a[axis]>max)return false;continue}
-        const x=(min-a[axis])/step,y=(max-a[axis])/step
-        lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y))
-      }
-      return lo<=hi
-    })
+    const boxes=p.image?(p.zones||[]):[{x:304,y:148,w:192,h:64}]
+    return p.points.slice(1).some((b,i)=>boxes.some(box=>hits(p.points[i],b,box)))
+  }
+  function zonesValid(p){
+    return p.zones===undefined||!!(p.image&&Array.isArray(p.zones)&&p.zones.length<=12&&p.zones.every(z=>z&&
+      [z.x,z.y,z.w,z.h].every(Number.isFinite)&&z.x>=0&&z.y>=0&&z.w>0&&z.h>0&&z.x+z.w<=800+1e-8&&z.y+z.h<=p.height+1e-8&&
+      typeof z.label==='string'&&z.label.length<=40&&typeof z.restricted==='boolean'))
+  }
+  function boxes(zones=[]){
+    return zones.map((z,i)=>{
+      const color=z.restricted?'#b64221':'#285d97'
+      const x=Math.min(779,z.x+15),y=Math.max(17,z.y-6)
+      return `<g pointer-events="none"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${color}" fill-opacity=".13" stroke="white" stroke-width="5"/><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="none" stroke="${color}" stroke-width="3" stroke-dasharray="8 4"/><circle cx="${x}" cy="${y}" r="16" fill="${color}" stroke="white" stroke-width="2"/><text x="${x}" y="${y+7}" font-size="20" fill="white" text-anchor="middle" font-weight="bold">${i+1}</text></g>`
+    }).join('')
   }
   function check(p){
     const point=a=>Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)&&a[0]>=0&&a[0]<=800&&a[1]>=0&&a[1]<=p.height
-    return p&&Number.isFinite(p.height)&&p.height>=80&&p.height<=3200&&Array.isArray(p.points)&&p.points.length>=2&&p.points.length<=40&&p.points.every(point)
+    return p&&zonesValid(p)&&Number.isFinite(p.height)&&p.height>=80&&p.height<=3200&&Array.isArray(p.points)&&p.points.length>=2&&p.points.length<=40&&p.points.every(point)
       &&Array.isArray(p.ref)&&p.ref.length<=2&&p.ref.every(point)&&Array.isArray(p.pins)&&p.pins.length<=30&&p.pins.every(a=>point(a.xy)&&typeof a.text==='string'&&a.text.length<=160)
       &&(p.scale===null||Number.isFinite(p.scale)&&p.scale>0&&p.ref.length===2&&distance(...p.ref)>1)
       &&(p.image===null||typeof p.image==='string'&&/^[a-z0-9-]{1,60}$/i.test(p.image))
@@ -92,6 +104,7 @@
       for(const y of [88,225])for(let k=0;k<6;k++)grid+=`<rect x="${230+k*58}" y="${y}" width="50" height="47" rx="4" fill="#c8dad4" stroke="#a3b8b4"/><path d="M${236+k*58} ${y+23}h38" stroke="#a3b8b4" stroke-width="2"/>`
       if(closed)grid+='<rect x="304" y="148" width="192" height="64" fill="#ffeadc" stroke="#c35b36" rx="8" stroke-dasharray="6 4" stroke-width="2"/><text x="400" y="187" fill="#913819" text-anchor="middle" font-size="21">中央封閉</text>'
     }
+    grid+=boxes(p.zones)
     let path=`<polyline points="${points.map(pt).join(' ')}" fill="none" stroke="white" stroke-width="10" stroke-linejoin="round"/><polyline points="${points.map(pt).join(' ')}" fill="none" stroke="#088464" stroke-width="5" stroke-dasharray="11 5" stroke-linejoin="round"/>`
     if(pending){
       path=''
@@ -167,11 +180,11 @@
     const point=station==='A'?plan.points[0]:plan.points.at(-1)
     point['左右'.includes(dir)?0:1]+=('左上'.includes(dir)?-1:1)*meters/p.scale
     if(!check(plan)||length(plan.points)<1)throw Error('移動後超出圖面，或路線太短。請縮小距離。')
-    if(closed&&blocked(plan))throw Error('移動後會穿越中央封閉區。請先調整轉折點。')
+    if((closed||plan.zones)&&blocked(plan))throw Error(plan.zones?'移動後會穿過已標註區域。請先調整轉折點。':'移動後會穿越中央封閉區。請先調整轉折點。')
     return plan
   }
 
-  const api={space,moveStation,distance,length,route,fresh,measured,blocked,check,illustration,draw}
+  const api={space,moveStation,distance,length,route,fresh,measured,blocked,hits,boxes,check,illustration,draw}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.Plan=api
 })(globalThis)

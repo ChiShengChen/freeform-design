@@ -1,7 +1,7 @@
 /* Conversation policy. Model output may propose edits or a tool name, never an executable action.
  * All queue inputs come from the visible text, explicit controls and the current case.
  */
-(function(root,E,AI,M,R,X){
+(function(root,E,AI,M,R,X,L){
   'use strict'
   const current=t=>t?.trial||t?.s||E.blank()
   const prompt=(key,text,why)=>({key,text,why})
@@ -368,6 +368,8 @@
   // Then recompute any derived comparison with the new constraints in force.
   function local(prev,msg,options={}){
     if(options.image)return null
+    const layout=L.command(prev,msg)
+    if(layout)return layout
     // A request and one simple condition may be spoken together. Treat the
     // condition as a preview, leaving ambiguous messages to the usual parser.
     const parts=msg.trim().split(/[，,。；;]/).map(x=>x.trim()).filter(Boolean)
@@ -394,6 +396,10 @@
   }
   function finalize(project,turn,input=''){
     const prev=project.turns[project.cursor]
+    if(turn.scene||turn.layoutTrial){
+      turn.guard=M.recall(project).rules
+      return turn
+    }
     // Keep comparing after changing a constraint or trial input. Retire all
     // old quotes when the conditions change, even if a letter is reused.
     const key=prev?.ask?.key
@@ -423,4 +429,5 @@
   typeof module==='object'&&module.exports?require('./assist.js'):globalThis.FreeformAI,
   typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
   typeof module==='object'&&module.exports?require('./review.js'):globalThis.FreeformReview,
-  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore)
+  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore,
+  typeof module==='object'&&module.exports?require('./layout.js'):globalThis.FreeformLayout)

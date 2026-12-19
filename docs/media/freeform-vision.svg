@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="464" viewBox="0 0 1060 464">
+  <rect x="1" y="1" width="1058" height="462" rx="22" fill="white" stroke="#dce6e2" stroke-width="2"/>
+  <g font-family="Noto Sans CJK TC,Microsoft JhengHei,sans-serif" fill="#17382f">
+    <g transform="translate(23,28) scale(.85)"><svg x="0" y="0" xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 1000 600" font-family="DejaVu Sans, sans-serif">
+      <rect width="1000" height="600" fill="#f6f9f8"/>
+      <g stroke="#e3ece9" fill="none"><path d="M0 0v600 M0 0h1000"/><path d="M50 0v600 M0 50h1000"/><path d="M100 0v600 M0 100h1000"/><path d="M150 0v600 M0 150h1000"/><path d="M200 0v600 M0 200h1000"/><path d="M250 0v600 M0 250h1000"/><path d="M300 0v600 M0 300h1000"/><path d="M350 0v600 M0 350h1000"/><path d="M400 0v600 M0 400h1000"/><path d="M450 0v600 M0 450h1000"/><path d="M500 0v600 M0 500h1000"/><path d="M550 0v600 M0 550h1000"/><path d="M600 0v600 M0 600h1000"/><path d="M650 0v600 M0 650h1000"/><path d="M700 0v600 M0 700h1000"/><path d="M750 0v600 M0 750h1000"/><path d="M800 0v600 M0 800h1000"/><path d="M850 0v600 M0 850h1000"/><path d="M900 0v600 M0 900h1000"/><path d="M950 0v600 M0 950h1000"/></g>
+      <g fill="#526761" font-size="16"><text x="42" y="41">LINE 02   /   MATERIAL FLOW</text><text x="820" y="41">TOP VIEW</text></g>
+      <rect x="44" y="226" width="156" height="148" rx="6" fill="#156454"/><text x="122" y="307" font-size="20" text-anchor="middle" font-weight="bold" fill="white">A · INPUT</text>
+      <rect x="390" y="149" width="220" height="266" rx="6" fill="#556b80"/><text x="500" y="289" font-size="20" text-anchor="middle" font-weight="bold" fill="white">RACK</text>
+      <rect x="805" y="226" width="151" height="148" rx="6" fill="#156454"/><text x="880.5" y="307" font-size="20" text-anchor="middle" font-weight="bold" fill="white">B · LINE</text>
+      <g stroke="#435854" stroke-width="3"><path d="M50 540h200 M50 530v20 M250 530v20"/></g>
+      <text x="150" y="523" text-anchor="middle" font-size="18" fill="#324a47">10 m</text></svg><g pointer-events="none"><rect x="35.2" y="180.96" width="124.80000000000001" height="118.08" fill="#285d97" fill-opacity=".13" stroke="white" stroke-width="5"/><rect x="35.2" y="180.96" width="124.80000000000001" height="118.08" fill="none" stroke="#285d97" stroke-width="3" stroke-dasharray="8 4"/><circle cx="50.2" cy="174.96" r="16" fill="#285d97" stroke="white" stroke-width="2"/><text x="50.2" y="181.96" font-size="20" fill="white" text-anchor="middle" font-weight="bold">1</text></g><g pointer-events="none"><rect x="312" y="119.04" width="176" height="213.12" fill="#285d97" fill-opacity=".13" stroke="white" stroke-width="5"/><rect x="312" y="119.04" width="176" height="213.12" fill="none" stroke="#285d97" stroke-width="3" stroke-dasharray="8 4"/><circle cx="327" cy="113.04" r="16" fill="#285d97" stroke="white" stroke-width="2"/><text x="327" y="120.04" font-size="20" fill="white" text-anchor="middle" font-weight="bold">2</text></g><g pointer-events="none"><rect x="644" y="180.96" width="120.80000000000001" height="118.08" fill="#285d97" fill-opacity=".13" stroke="white" stroke-width="5"/><rect x="644" y="180.96" width="120.80000000000001" height="118.08" fill="none" stroke="#285d97" stroke-width="3" stroke-dasharray="8 4"/><circle cx="659" cy="174.96" r="16" fill="#285d97" stroke="white" stroke-width="2"/><text x="659" y="181.96" font-size="20" fill="white" text-anchor="middle" font-weight="bold">3</text></g><polyline points="192,240 192,107.04 612,107.04 612,240" fill="none" stroke="#506da5" stroke-width="6" stroke-dasharray="12 8" stroke-linejoin="round"/><polyline points="192,240 192,344.16 612,344.16 612,240" fill="none" stroke="#07845f" stroke-width="6" stroke-dasharray="none" stroke-linejoin="round"/><circle cx="192" cy="240" r="19" fill="#056550" stroke="white" stroke-width="3"/><text x="192" y="247" fill="white" text-anchor="middle" font-weight="bold" font-size="20">A</text><circle cx="612" cy="240" r="19" fill="#056550" stroke="white" stroke-width="3"/><text x="612" y="247" fill="white" text-anchor="middle" font-weight="bold" font-size="20">B</text></g>
+    <text x="735" y="59" font-size="15" letter-spacing="2" fill="#087458">FREEFORM   /   0.8</text>
+    <text x="734" y="102" font-size="29" font-weight="bold">繞過中央貨架</text>
+    <text x="734" y="134" font-size="17" fill="#526761">AI 標註 · 依 10 m 標尺校正</text>
+    <rect x="730" y="163" width="303" height="99" rx="12" fill="#eaf8f1"/>
+    <g transform="translate(750,198)" fill="#086448">
+      <path d="M0 -6 h37" stroke="currentColor" color="#07845f" stroke-width="4" stroke-dasharray="none"/>
+      <text x="51" font-size="20" font-weight="bold">下側通道</text>
+      <text x="0" y="44" font-size="32" font-weight="bold">39.27 m</text>
+      <text x="181" y="43" font-size="16">2 個轉折</text></g><g transform="translate(750,308)" fill="#425b89">
+      <path d="M0 -6 h37" stroke="currentColor" color="#506da5" stroke-width="4" stroke-dasharray="9 4"/>
+      <text x="51" font-size="20" font-weight="bold">上側通道</text>
+      <text x="0" y="44" font-size="32" font-weight="bold">42.87 m</text>
+      <text x="181" y="43" font-size="16">2 個轉折</text></g>
+    <path d="M732 377h300" stroke="#dce6e2"/>
+    <text x="734" y="411" font-size="18">單程少 3.60 公尺 · 淨寬待核對</text>
+  </g></svg>

@@ -1,5 +1,5 @@
 // The browser and both servers use this contract. No storage, credentials or I/O here.
-;(function (root, E, M, X) {
+;(function (root, E, M, X, vision) {
   'use strict'
   const keys = Object.keys(E.fields)
   const goals = ['capacity','design','finance','discuss']
@@ -73,7 +73,7 @@
   }
   function packet(project,text,withHistory=true) {
     const index=project.cursor,last=project.turns[index]
-    const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).filter(t=>!t.decisions?.length).map(t=>({
+    const history=withHistory?project.turns.slice(Math.max(0,index-3),index+1).filter(t=>!t.decisions?.length&&!t.scene).map(t=>({
       user:t.msg,reply:[t.aiText,t.lead,t.detail,t.ask?.text].filter(Boolean).join(' ')
     })):[]
     const memory=M.scope(M.recall(project).rules,last||{})
@@ -203,9 +203,10 @@
     }))
     return Object.assign(t,tag,{aiText:p.answer,aiEvidence})
   }
-  const api={schema,context,packet,proposal,turn,localAction}
+  const api={schema,context,packet,proposal,turn,localAction,vision}
   if(typeof module==='object'&&module.exports)module.exports=api
   else root.FreeformAI=api
 })(globalThis,typeof module==='object'&&module.exports?require('./engine.js'):globalThis.Freeform,
   typeof module==='object'&&module.exports?require('./advisor.js'):globalThis.FreeformAdvisor,
-  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore)
+  typeof module==='object'&&module.exports?require('./explore.js'):globalThis.FreeformExplore,
+  typeof module==='object'&&module.exports?require('./vision.js'):globalThis.FreeformVision)

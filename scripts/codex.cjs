@@ -1,4 +1,4 @@
-// Optional text provider for a single trusted user's loopback server.
+// Optional text and single-image provider for a single trusted user's loopback server.
 // Never import this module in a hosted worker. Login stays with the installed Codex CLI.
 const {spawn}=require('node:child_process')
 const fs=require('node:fs/promises')
@@ -62,23 +62,30 @@ function codexConfig(env=process.env,execute=run) {
   if(model&&!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(model))throw Error('Invalid FREEFORM_CODEX_MODEL')
   const childEnv=environment(env)
   return {
-    mode:'codex',origin:'Codex CLI · OpenAI 雲端',model:model||'Codex CLI 預設模型',vision:false,
-    async invoke({instructions,input,schema},signal,onStage) {
+    mode:'codex',origin:'Codex CLI · OpenAI 雲端',model:model||'Codex CLI 預設模型',vision:true,
+    async invoke({instructions,input,schema,image},signal,onStage) {
       if(signal.aborted)throw issue('cancelled')
       const cwd=await fs.mkdtemp(path.join(os.tmpdir(),'freeform-codex-'))
       try{
         const contract=path.join(cwd,'schema.json'),output=path.join(cwd,'response.json')
         await fs.writeFile(contract,JSON.stringify(schema),{flag:'wx',mode:0o600})
-        // Empty working directory, no project instructions or shell, no user-defined
+        const attachment=path.join(cwd,'frame.jpg')
+        if(image){
+          const bytes=Buffer.from(image.slice('data:image/jpeg;base64,'.length),'base64')
+          if(bytes.length<64||bytes.length>1800000||bytes.readUInt16BE(0)!==0xffd8||
+             bytes.readUInt16BE(bytes.length-2)!==0xffd9)throw Object.assign(issue('invalid_image'),{status:400})
+          await fs.writeFile(attachment,bytes,{flag:'wx',mode:0o600})
+        }
+        // Isolated working directory, no project instructions or shell, no user-defined
         // connectors. The prompt is data on stdin, never a command or option.
         const args=['--no-daemon','exec',...(onStage?['--json']:[]),'--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-user-config',
           ...['shell_tool','multi_agent','apps','hooks','plugins','browser_use','computer_use','image_generation'].flatMap(k=>['--disable',k]),
           // Store temporary database and log files in the short-lived turn directory.
           '-c','sqlite_home='+JSON.stringify(cwd),'-c','log_dir='+JSON.stringify(cwd),
           '-c','web_search="disabled"','-c','project_doc_max_bytes=0','--color','never',
-          ...(model?['--model',model]:[]),'--output-schema',contract,'--output-last-message',output,'-']
+          ...(model?['--model',model]:[]),...(image?['--image',attachment]:[]),'--output-schema',contract,'--output-last-message',output,'-']
         const prompt=[
-          'This is a standalone text inference request. Use no tools or external context. Answer strictly in the specified JSON schema.',
+          'This is a standalone inference request. Use no tools or external context. Answer strictly in the specified JSON schema.',
           instructions,input
         ].join('\n')
         await execute({cwd,args,env:childEnv,prompt,signal,onStage})

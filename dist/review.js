@@ -50,7 +50,7 @@
     return checks.sort((a,b)=>b.impact-a.impact)
   }
   function refresh(t,prev=null){
-    if(!t||t.explore)return t
+    if(!t||t.explore||t.scene||t.layoutTrial)return t
     if(reviewKey(t.ask?.key))t.ask=null
     if(t.stress!=null){
       const data=table(t)
